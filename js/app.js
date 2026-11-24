@@ -1,4 +1,4 @@
-    let allPurchases = [];
+let allPurchases = [];
     let filteredPurchases = [];
     const COFFEE_TYPES = [
         'Maduro',
@@ -11,7 +11,7 @@
     let allClients = [];
     let currentPrices = {}; 
     let selectedPurchase = null;
-	let selectedPurchaseEdit = null;
+    let selectedPurchaseEdit = null;
     let currentWeekStartInline = null;
     let currentUser = null;
     let currentRole = null;
@@ -19,10 +19,11 @@
     let coffeeTypeChart = null;
 
     document.addEventListener('DOMContentLoaded', function() {
+      initTheme();
       loadData();
       setTodayDate();
       loadYearOptions();
-      
+            
       const localDate = getServerDate();
       if (document.getElementById('reportDailyDate')) {
         document.getElementById('reportDailyDate').value = localDate;
@@ -45,163 +46,108 @@
         });
       }
       firebase.auth().onAuthStateChanged(async (user) => {
-
         if (user) {
-
           const username = user.email.replace('@sistemacafe.local', '');
-
           try {
-
             const querySnapshot = await db
               .collection('Usuarios')
               .where('Usuario', '==', username)
               .get();
 
             if (!querySnapshot.empty) {
-
               const userData = querySnapshot.docs[0].data();
-
               currentUser = userData.Usuario;
-
-              currentRole =
-                currentRole = userData.Rol || 'Comprador';
-
+              currentRole = userData.Rol || 'Comprador';
               applyRoleRestrictions();
             }
 
-            document.getElementById('loginView')
-              .classList.add('hidden');
-
-            document.getElementById('appView')
-              .classList.remove('hidden');
-
+            document.getElementById('loginView').classList.add('hidden');
+            document.getElementById('appView').classList.remove('hidden');
             loadData();
-
           } catch (error) {
-
             console.error(error);
-
           }
-
         }
-
       });
-
     });
 
     function performLogin() {
+      const user = document.getElementById('loginUser').value.trim();
+      const pass = document.getElementById('loginPass').value.trim();
+      const errDiv = document.getElementById('loginError');
 
-  const user = document.getElementById('loginUser').value.trim();
-  const pass = document.getElementById('loginPass').value.trim();
-
-  const errDiv = document.getElementById('loginError');
-
-  if (!user || !pass) {
-    errDiv.textContent = 'Ingrese usuario y contraseña';
-    errDiv.classList.remove('hidden');
-    return;
-  }
-
-  const email = user + '@sistemacafe.local';
-
-  firebase.auth()
-    .signInWithEmailAndPassword(email, pass)
-    .then(() => {
-
-      return db.collection('Usuarios')
-        .where('Usuario', '==', user)
-        .get();
-
-    })
-    .then((querySnapshot) => {
-
-      if (querySnapshot.empty) {
-        throw new Error('Usuario no encontrado');
+      if (!user || !pass) {
+        errDiv.textContent = 'Ingrese usuario y contraseña';
+        errDiv.classList.remove('hidden');
+        return;
       }
 
-      let userData = null;
+      const email = user + '@sistemacafe.local';
 
-      querySnapshot.forEach((doc) => {
-        userData = doc.data();
-      });
+      firebase.auth()
+        .signInWithEmailAndPassword(email, pass)
+        .then(() => {
+          return db.collection('Usuarios')
+            .where('Usuario', '==', user)
+            .get();
+        })
+        .then((querySnapshot) => {
+          if (querySnapshot.empty) {
+            throw new Error('Usuario no encontrado');
+          }
 
-      currentUser = userData.Usuario;
+          let userData = null;
+          querySnapshot.forEach((doc) => {
+            userData = doc.data();
+          });
 
-      currentRole = userData.Rol || 'Comprador';
+          currentUser = userData.Usuario;
+          currentRole = userData.Rol || 'Comprador';
 
-      errDiv.classList.add('hidden');
+          errDiv.classList.add('hidden');
+          document.getElementById('loginView').classList.add('hidden');
+          document.getElementById('appView').classList.remove('hidden');
 
-      document.getElementById('loginView')
-        .classList.add('hidden');
+          applyRoleRestrictions();
 
-      document.getElementById('appView')
-        .classList.remove('hidden');
-
-      applyRoleRestrictions();
-
-      inicializarPrecios()
-    .then(() => {
-        loadData();
-    });
-
-    })
-    .catch((error) => {
-
-      console.error(error);
-
-      errDiv.textContent =
-        'Usuario o contraseña incorrectos';
-
-      errDiv.classList.remove('hidden');
-
-    });
-
-  }
+          inicializarPrecios().then(() => {
+            loadData();
+          });
+        })
+        .catch((error) => {
+          console.error(error);
+          errDiv.textContent = 'Usuario o contraseña incorrectos';
+          errDiv.classList.remove('hidden');
+        });
+    }
 
     function applyRoleRestrictions() {
       if (currentRole === 'SuperAdmin') {
-        const btnUsuarios =
-            document.getElementById('btnUsuarios');
-        if (btnUsuarios)
-            btnUsuarios.style.display = 'inline-block';
+        const btnUsuarios = document.getElementById('btnUsuarios');
+        if (btnUsuarios) btnUsuarios.style.display = 'inline-block';
         return;
       }
       if (currentRole === 'Administrador') {
-          return;
+        return;
       }
       if (currentRole === 'Comprador') {
-          const btnPrecios = document.querySelector(
-              'button[onclick*="togglePriceManager"]'
-          );
-          if (btnPrecios)
-              btnPrecios.style.display = 'none';
-          const btnReportes = document.querySelector(
-              'button[onclick*="toggleReports"]'
-          );
-          if (btnReportes)
-              btnReportes.style.display = 'none';
-          const statsPanel = document.querySelector('.stats');
-          if (statsPanel)
-              statsPanel.style.display = 'none';
+        const btnPrecios = document.querySelector('button[onclick*="togglePriceManager"]');
+        if (btnPrecios) btnPrecios.style.display = 'none';
+        const btnReportes = document.querySelector('button[onclick*="toggleReports"]');
+        if (btnReportes) btnReportes.style.display = 'none';
+        const statsPanel = document.querySelector('.stats');
+        if (statsPanel) statsPanel.style.display = 'none';
       }
     }
 
     function logout() {
-
-    firebase.auth().signOut();
-
-    currentUser = null;
-    currentRole = null;
-
-    document.getElementById('loginUser').value = '';
-    document.getElementById('loginPass').value = '';
-
-    document.getElementById('appView')
-      .classList.add('hidden');
-
-    document.getElementById('loginView')
-      .classList.remove('hidden');
-
+      firebase.auth().signOut();
+      currentUser = null;
+      currentRole = null;
+      document.getElementById('loginUser').value = '';
+      document.getElementById('loginPass').value = '';
+      document.getElementById('appView').classList.add('hidden');
+      document.getElementById('loginView').classList.remove('hidden');
     }
     
     function getServerDate() {
@@ -213,43 +159,31 @@
     }
 
     function registrarAuditoria(accion, documento, detalle) {
-
-        db.collection('Auditoria').add({
-
-            fecha: getServerDate(),
-
-            hora: new Date().toLocaleTimeString(),
-
-            usuario: currentUser || 'Sistema',
-
-            accion: accion,
-
-            documento: documento,
-
-            detalle: detalle,
-
-            timestamp: firebase.firestore.FieldValue.serverTimestamp()
-
-        }).catch(error => {
-
-            console.error('Error auditoría:', error);
-
-        });
-
+      db.collection('Auditoria').add({
+        fecha: getServerDate(),
+        hora: new Date().toLocaleTimeString(),
+        usuario: currentUser || 'Sistema',
+        accion: accion,
+        documento: documento,
+        detalle: detalle,
+        timestamp: firebase.firestore.FieldValue.serverTimestamp()
+      }).catch(error => {
+        console.error('Error auditoría:', error);
+      });
     }
 
     async function validarCajaAbierta() {
       const hoy = getServerDate();
       const snapshot = await db
-          .collection('CajaChica')
-          .where('fecha', '==', hoy)
-          .get();
+        .collection('CajaChica')
+        .where('fecha', '==', hoy)
+        .get();
       let abierta = false;
       snapshot.forEach(doc => {
-          const data = doc.data();
-          if (data.estado === 'ABIERTA') {
-              abierta = true;
-          }
+        const data = doc.data();
+        if (data.estado === 'ABIERTA') {
+          abierta = true;
+        }
       });
       return abierta;
     }
@@ -278,7 +212,7 @@
       if (!tbody) return;
       
       if (filteredPurchases.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="12" style="text-align:center; color:#666;">No hay compras registradas</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="12" style="text-align:center; color:var(--text-secondary);">No hay compras registradas</td></tr>';
         return;
       }
 
@@ -288,28 +222,28 @@
         const badgeText = p.paid ? 'Pagado' : 'Pendiente';
         
         let actionButtons = '';
-		if (currentRole === 'SuperAdmin' && !p.paid) {
-        actionButtons += `<button class="btn btn-warning" style=" padding:6px 12px; font-size:11px; margin-right:5px;" onclick="openEditPurchase('${p.id}')">✏️ Editar</button>`;
+        if (currentRole === 'SuperAdmin' && !p.paid) {
+          actionButtons += `<button class="btn btn-warning" style="padding:5px 10px; font-size:11px; margin-right:5px;" onclick="openEditPurchase('${p.id}')">✏️ Editar</button>`;
         }
         if (!p.paid) {
-          actionButtons += `<button class="btn btn-success" style="padding:6px 12px; font-size:11px; margin-right: 5px;" onclick="openPaymentModal('${p.id}')">💵 Pagar</button>`;
+          actionButtons += `<button class="btn btn-primary" style="padding:5px 10px; font-size:11px; margin-right:5px;" onclick="openPaymentModal('${p.id}')">💵 Pagar</button>`;
         }
-        actionButtons += `<button class="btn btn-info" style="padding:6px 12px; font-size:11px;" onclick="printReceipt('${p.receiptNumber}')">🖨️ Recibo</button>`;
+        actionButtons += `<button class="btn btn-secondary" style="padding:5px 10px; font-size:11px;" onclick="printReceipt('${p.receiptNumber}')">🖨️ Recibo</button>`;
 
         html += `
           <tr>
-            <td style="font-family:monospace; font-weight:bold;">${p.receiptNumber}</td>
-            <td>${p.clientName}</td>
+            <td class="mono" style="font-weight:bold; color:var(--accent-agro);">${p.receiptNumber}</td>
+            <td><strong>${p.clientName}</strong></td>
             <td>${p.coffeeType}</td>
-            <td>${p.quantityDisplay}</td>
-            <td>${p.pricePerQuintalDisplay}</td>
-            <td><span class="benefit-price">${p.benefitPriceDisplay}</span></td>
-            <td style="font-weight:bold;">${p.totalDisplay}</td>
-            <td><span class="${p.profit >= 0 ? 'profit-positive' : 'profit-negative'}" style="font-weight:bold;">${p.profitDisplay}</span></td>
+            <td class="mono">${p.quantityDisplay}</td>
+            <td class="mono">${p.pricePerQuintalDisplay}</td>
+            <td class="mono"><span class="benefit-price">${p.benefitPriceDisplay}</span></td>
+            <td class="mono" style="font-weight:bold;">${p.totalDisplay}</td>
+            <td class="mono"><span class="${p.profit >= 0 ? 'profit-positive' : 'profit-negative'}" style="font-weight:bold;">${p.profitDisplay}</span></td>
             <td><span class="badge ${badgeClass}">${badgeText}</span></td>
-            <td>${p.dateDisplay}</td>
-            <td>${p.paymentDateDisplay || '-'}</td>
-            <td>${actionButtons}</td>
+            <td class="mono">${p.dateDisplay}</td>
+            <td class="mono">${p.paymentDateDisplay || '-'}</td>
+            <td style="white-space:nowrap;">${actionButtons}</td>
           </tr>
         `;
       });
@@ -389,7 +323,6 @@
         });
         allClients = Array.from(clientsSet).sort();
         updateClientSelects();
-
       }).catch((error) => {
         console.error('Error al cargar compras desde Firestore:', error);
       });
@@ -413,24 +346,24 @@
     }
 
     async function inicializarPrecios() {
-        const batch = db.batch();
-        let cambios = false;
-        for (const tipo of COFFEE_TYPES) {
-            const docRef = db.collection('Precios').doc(tipo);
-            const doc = await docRef.get();
-            if (!doc.exists) {
-                cambios = true;
-                batch.set(docRef, {
-                    Tipo: tipo,
-                    PrecioCompra: 0,
-                    PrecioBeneficio: 0
-                });
-            }
+      const batch = db.batch();
+      let cambios = false;
+      for (const tipo of COFFEE_TYPES) {
+        const docRef = db.collection('Precios').doc(tipo);
+        const doc = await docRef.get();
+        if (!doc.exists) {
+          cambios = true;
+          batch.set(docRef, {
+            Tipo: tipo,
+            PrecioCompra: 0,
+            PrecioBeneficio: 0
+          });
         }
-        if (cambios) {
-            await batch.commit();
-            console.log('✅ Precios inicializados');
-        }
+      }
+      if (cambios) {
+        await batch.commit();
+        console.log('✅ Precios inicializados');
+      }
     }
 
     function updateClientSelects() {
@@ -461,16 +394,17 @@
         const benefitPrice = currentPrices[type] ? currentPrices[type].benefitPrice || 0 : 0;
         
         const div = document.createElement('div');
-        div.className = 'form-group';
+        div.className = 'summary-box';
+        div.style.marginTop = '0';
         div.innerHTML = `
-          <label>${type}</label>
+          <label style="color: var(--accent-agro); font-size: 14px; margin-bottom: 10px; display: block;">${type}</label>
           <div style="display: flex; gap: 10px;">
             <div style="flex: 1;">
-              <label style="font-weight: normal; font-size: 12px; margin-bottom: 3px;">Precio Compra (Q)</label>
+              <label style="font-size: 11px;">Compra (Q)</label>
               <input type="number" step="0.01" value="${purchasePrice.toFixed(2)}" data-type="${type}" data-price-type="purchase" class="price-input" style="width: 100%;">
             </div>
             <div style="flex: 1;">
-              <label style="font-weight: normal; font-size: 12px; margin-bottom: 3px;">Precio Beneficio (Q)</label>
+              <label style="font-size: 11px;">Beneficio (Q)</label>
               <input type="number" step="0.01" value="${benefitPrice.toFixed(2)}" data-type="${type}" data-price-type="benefit" class="price-input" style="width: 100%;">
             </div>
           </div>
@@ -492,16 +426,16 @@
         const benefitPrice = parseFloat(benefitInput.value);
 
         if (isNaN(purchasePrice) || purchasePrice < 0 || isNaN(benefitPrice) || benefitPrice < 0) {
-            hasError = true;
-            return;
+          hasError = true;
+          return;
         }
 
         pricesToUpdate.push({ type, purchasePrice, benefitPrice });
       });
 
       if (hasError) {
-          alert('Error: Por favor ingrese precios válidos.');
-          return;
+        alert('Error: Por favor ingrese precios válidos.');
+        return;
       }
 
       let batch = db.batch();
@@ -516,13 +450,11 @@
 
       batch.commit().then(() => {
         pricesToUpdate.forEach(item => {
-
-        registrarAuditoria(
+          registrarAuditoria(
             'Actualización de precios',
             item.type,
             `Compra: Q${item.purchasePrice} | Beneficio: Q${item.benefitPrice}`
-        );
-
+          );
         });
         alert('✅ Precios actualizados exitosamente');
         getCurrentPrices();
@@ -547,6 +479,8 @@
       form.classList.add('hidden');
       pm.classList.toggle('hidden');
       showMainView(pm.classList.contains('hidden'));
+      const usersPanel = document.getElementById('usersPanel');
+      if (usersPanel) usersPanel.classList.add('hidden');   
     }
 
     function toggleForm() {
@@ -557,6 +491,8 @@
       rep.classList.add('hidden');
       form.classList.toggle('hidden');
       showMainView(form.classList.contains('hidden'));
+      const usersPanel = document.getElementById('usersPanel');
+      if (usersPanel) usersPanel.classList.add('hidden');
     }
 
     function toggleReports() {
@@ -567,55 +503,52 @@
       form.classList.add('hidden');
       rep.classList.toggle('hidden');
       if (rep.classList.contains('hidden')) {
-        document.querySelectorAll('.report-tab')
-            .forEach(tab => tab.classList.add('hidden'));
+        document.querySelectorAll('.report-tab').forEach(tab => tab.classList.add('hidden'));
       }
       showMainView(rep.classList.contains('hidden'));
+      const usersPanel = document.getElementById('usersPanel');
+      if (usersPanel) usersPanel.classList.add('hidden');
     }
 
     function switchReportTab(tabName) {
       document.querySelectorAll('.report-tab').forEach(tab => tab.classList.add('hidden'));
       
-      document.getElementById('btnReportDaily').className = 'btn btn-secondary';
-      document.getElementById('btnReportWeekly').className = 'btn btn-secondary';
-      document.getElementById('btnReportMonthly').className = 'btn btn-secondary';
-      document.getElementById('btnReportClientMonth').className = 'btn btn-secondary';
-      document.getElementById('btnReportPayments').className = 'btn btn-secondary';
-      document.getElementById('btnReportExpenses').className = 'btn btn-secondary';
-      document.getElementById('btnReportMovements').className = 'btn btn-secondary';
-      document.getElementById('btnReportAudit').className = 'btn btn-secondary';
-      document.getElementById('btnReportDashboard').className = 'btn btn-secondary';
-
+      const tabButtons = [
+        'btnReportDaily', 'btnReportWeekly', 'btnReportMonthly',
+        'btnReportClientMonth', 'btnReportPayments', 'btnReportExpenses',
+        'btnReportMovements', 'btnReportAudit', 'btnReportDashboard'
+      ];
+      tabButtons.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.className = 'btn btn-secondary';
+      });
 
       if (tabName === 'daily') {
-        document.getElementById('btnReportDaily').className = 'btn btn-info';
+        document.getElementById('btnReportDaily').className = 'btn btn-primary';
         loadDailyReportInline();
       } else if (tabName === 'weekly') {
-        document.getElementById('btnReportWeekly').className = 'btn btn-info';
+        document.getElementById('btnReportWeekly').className = 'btn btn-primary';
         loadWeeklyReportInline();
       } else if (tabName === 'monthly') {
-        document.getElementById('btnReportMonthly').className = 'btn btn-info';
+        document.getElementById('btnReportMonthly').className = 'btn btn-primary';
         loadMonthlyReportInline();
       } else if (tabName === 'payments') {
-        document.getElementById('btnReportPayments').className = 'btn btn-success';
+        document.getElementById('btnReportPayments').className = 'btn btn-primary';
         loadPaymentsReportInline();
       } else if (tabName === 'expenses') {
-        document.getElementById('btnReportExpenses').style.background = '#783F04';
-        document.getElementById('btnReportExpenses').style.color = 'white';
+        document.getElementById('btnReportExpenses').className = 'btn btn-primary';
         loadExpenseReportInline();
       } else if (tabName === 'movements') {
-        document.getElementById('btnReportMovements').style.background = '#134F5C';
-        document.getElementById('btnReportMovements').style.color = 'white';
+        document.getElementById('btnReportMovements').className = 'btn btn-primary';
         loadMovementsReportInline();
       } else if (tabName === 'audit') {
-        document.getElementById('btnReportAudit').className = 'btn btn-info';
+        document.getElementById('btnReportAudit').className = 'btn btn-primary';
         loadAuditReport();
       } else if (tabName === 'dashboard') {
-        document.getElementById('btnReportDashboard').className = 'btn btn-info';
+        document.getElementById('btnReportDashboard').className = 'btn btn-primary';
         loadDashboard();
       } else if (tabName === 'clientmonth') {
-        document.getElementById('btnReportClientMonth').style.background = '#6A1B9A';
-        document.getElementById('btnReportClientMonth').style.color = 'white';
+        document.getElementById('btnReportClientMonth').className = 'btn btn-primary';
         initClientMonthReport();
       }   
       
@@ -676,24 +609,24 @@
                   <div class="alert alert-info">La caja del día de hoy aún no ha sido aperturada.</div>
                   <div class="form-group">
                     <label>Efectivo Inicial en Caja (Q):</label>
-                    <input type="number" id="openingCashAmount" step="0.01" placeholder="0.00" style="width:100%; padding:10px; margin-top:5px;">
+                    <input type="number" id="openingCashAmount" step="0.01" placeholder="0.00" style="width:100%; margin-top:5px;">
                   </div>
-                  <button class="btn btn-success" style="width:100%; margin-top:15px;" onclick="submitOpenCash()">🔓 Abrir Caja</button>
+                  <button class="btn btn-primary" style="width:100%; margin-top:15px;" onclick="submitOpenCash()">🔓 Abrir Caja</button>
                 `;
               } else {
                 container.innerHTML = `
-                  <div style="background: #E8F5E9; padding: 15px; border-radius: 8px; margin-bottom: 15px;">
-                    <p><strong>Estado:</strong> 🟢 Caja Abierta</p>
-                    <p><strong>Efectivo de Apertura:</strong> Q${openingAmount.toFixed(2)}</p>
-                    <p style="color: #006064;"><strong>(+) Ingresos de Efectivo:</strong> Q${totalInjections.toFixed(2)}</p>
-                    <p><strong>(-) Pagos de Compras:</strong> Q${totalPayments.toFixed(2)}</p>
-                    <p><strong>(-) Total de Gastos:</strong> Q${totalExpenses.toFixed(2)}</p>
-                    <hr style="margin: 10px 0; border:0; border-top:1px solid #c8e6c9;">
-                    <p style="font-size: 16px; font-weight: bold; color: #2E7D32;">Efectivo Esperado en Caja: Q${expectedCash.toFixed(2)}</p>
+                  <div class="summary-box" style="margin-bottom: 16px; line-height: 1.8;">
+                    <p><strong>Estado:</strong> <span class="badge badge-success">● Caja Abierta</span></p>
+                    <p><strong>Efectivo de Apertura:</strong> <span class="mono">Q${openingAmount.toFixed(2)}</span></p>
+                    <p style="color: var(--accent-cyan);"><strong>(+) Ingresos de Efectivo:</strong> <span class="mono">Q${totalInjections.toFixed(2)}</span></p>
+                    <p style="color: var(--accent-amber);"><strong>(-) Pagos de Compras:</strong> <span class="mono">Q${totalPayments.toFixed(2)}</span></p>
+                    <p style="color: var(--accent-danger);"><strong>(-) Total de Gastos:</strong> <span class="mono">Q${totalExpenses.toFixed(2)}</span></p>
+                    <hr style="margin: 12px 0; border:0; border-top:1px solid var(--border-subtle);">
+                    <p style="font-size: 16px; font-weight: bold; color: var(--accent-agro);">Efectivo Esperado en Caja: <span class="mono">Q${expectedCash.toFixed(2)}</span></p>
                   </div>
                   <div class="form-group">
                     <label>Efectivo Real Contado al Cierre (Q):</label>
-                    <input type="number" id="closingCashAmount" step="0.01" placeholder="0.00" style="width:100%; padding:10px; margin-top:5px;">
+                    <input type="number" id="closingCashAmount" step="0.01" placeholder="0.00" style="width:100%; margin-top:5px;">
                   </div>
                   <button class="btn btn-primary" style="width:100%; margin-top:15px;" onclick="submitCloseCash('${cajaId}', ${expectedCash})">🔒 Realizar Cierre Diario</button>
                 `;
@@ -716,11 +649,7 @@
         estado: 'ABIERTA',
         usuario: currentUser || 'Admin'
       }).then(() => {
-        registrarAuditoria(
-        'Caja abierta',
-        'CajaChica',
-        `Apertura Q${amount}`
-        );
+        registrarAuditoria('Caja abierta', 'CajaChica', `Apertura Q${amount}`);
         alert('✅ Caja chica aperturada exitosamente.');
         loadCashStatus();
       });
@@ -737,11 +666,7 @@
         efectivoReal: realCash,
         estado: 'CERRADA'
       }).then(() => {
-        registrarAuditoria(
-        'Caja cerrada',
-        'CajaChica',
-        `Esperado Q${expectedCash.toFixed(2)} | Real Q${realCash.toFixed(2)}`
-        );
+        registrarAuditoria('Caja cerrada', 'CajaChica', `Esperado Q${expectedCash.toFixed(2)} | Real Q${realCash.toFixed(2)}`);
         alert('✅ Caja cerrada correctamente.');
         closeCashModalElement();
       });
@@ -776,11 +701,7 @@
         descripcion: description,
         usuario: currentUser || 'Admin'
       }).then(() => {
-        registrarAuditoria(
-        'Ingreso de efectivo',
-        'Caja',
-        `Q${amount} - ${description}`
-        );
+        registrarAuditoria('Ingreso de efectivo', 'Caja', `Q${amount} - ${description}`);
         alert('✅ Ingreso de efectivo registrado.');
         closeCashInjectionModalElement();
         loadData();
@@ -817,11 +738,7 @@
         descripcion: description,
         usuario: currentUser || 'Admin'
       }).then(() => {
-        registrarAuditoria(
-        'Gasto registrado',
-        rubro,
-        `Q${amount} - ${description}`
-        );
+        registrarAuditoria('Gasto registrado', rubro, `Q${amount} - ${description}`);
         alert('✅ Gasto registrado.');
         closeExpenseModalElement();
         loadData();
@@ -829,213 +746,143 @@
     }
 
     function loadDailyReportInline() {
-        const date = document.getElementById('reportDailyDate').value;
-        const results = document.getElementById('reportDailyResults');
-        if (!date || !results) return;
-        results.innerHTML =
-            '<p style="text-align:center; padding:20px;">Cargando...</p>';
-        db.collection('Compras')
-            .where('date', '==', date)
-            .get()
-            .then(snapshot => {
-                let purchases = [];
-                let totalAmount = 0;
-                let totalQty = 0;
-                let totalProfit = 0;
-                let coffeeSummary = {};
-                snapshot.forEach(doc => {
-                    let p = doc.data();
-                    totalQty += parseFloat(p.quantity) || 0;
-                    const tipo = p.coffeeType || 'Sin Tipo';
-                    if (!coffeeSummary[tipo]) {
-                        coffeeSummary[tipo] = {
-                          quintales: 0,
-                          pagado: 0,
-                          pendiente: 0
-                      };
-                    }
-                    coffeeSummary[tipo].quintales +=
-                        parseFloat(p.quantity) || 0;
-                    if (p.paid) {
-                        coffeeSummary[tipo].pagado +=
-                            parseFloat(p.total) || 0;
-                        totalAmount +=
-                            parseFloat(p.total) || 0;
-                        totalProfit +=
-                            parseFloat(p.profit) || 0;
-                    } else {
-                        coffeeSummary[tipo].pendiente +=
-                            parseFloat(p.total) || 0;
-                    }
-                    purchases.push({
-                        ...p,
-                        quantityDisplay:
-                            (p.quantity || 0) +
-                            ' ' +
-                            (p.unit || 'quintales'),
-                        totalDisplay:
-                            'Q' +
-                            (p.total || 0).toFixed(2)
-                    });
-                });
-                if (purchases.length === 0) {
-                    results.innerHTML =
-                        '<p style="text-align:center; padding:20px; color:#666;">No hay compras en esta fecha.</p>';
-                    return;
-                }
-                let coffeeTotalsHtml = `
-                    <div style="
-                        margin:15px 0;
-                        padding:15px;
-                        background:#FFF8E1;
-                        border-radius:8px;
-                    ">
-                        <h4 style="margin-bottom:10px;">
-                            ☕ Resumen por Tipo de Café
-                        </h4>
-                        <div class="table-container">
-                            <table>
-                                <thead>
-                                    <tr>
-                                        <th>Tipo</th>
-                                        <th>Quintales</th>
-                                        <th> Pagado</th>
-                                        <th> Pendiente</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                `;
-                let totalCoffeeQty = 0;
-                let totalCoffeePaid = 0;
-                let totalCoffeePending = 0;
-                Object.keys(coffeeSummary).forEach(tipo => {
-                    totalCoffeeQty +=
-                        coffeeSummary[tipo].quintales;
-                    totalCoffeePaid +=
-                        coffeeSummary[tipo].pagado;
-                    totalCoffeePending +=
-                        coffeeSummary[tipo].pendiente;
-                    coffeeTotalsHtml += `
-                        <tr>
-                              <td>${tipo}</td>
-                              <td>
-                                  ${coffeeSummary[tipo]
-                                      .quintales
-                                      .toFixed(2)} qq
-                              </td>
-                              <td style="color:#2E7D32;font-weight:bold;">
-                                  Q${coffeeSummary[tipo]
-                                      .pagado
-                                      .toFixed(2)}
-                              </td>
-                              <td style="color:#C62828;font-weight:bold;">
-                                  Q${coffeeSummary[tipo]
-                                      .pendiente
-                                      .toFixed(2)}
-                              </td>
-                            </tr>
-                    `;
-                });
-                coffeeTotalsHtml += `
-                        <tr style="
-                            font-weight:bold;
-                            background:#F5F5F5;
-                        ">
-                            <td>TOTAL</td>
-                            <td>
-                                ${totalCoffeeQty.toFixed(2)} qq
-                            </td>
-                            <td>
-                                Q${totalCoffeePaid.toFixed(2)}
-                            </td>
-                            <td>
-                                Q${totalCoffeePending.toFixed(2)}
-                            </td>
-                        </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                `;
-                let html = `
-                    <div class="stats" style="margin:15px 0;">
-                        <div class="stat-card">
-                            <div class="stat-label">
-                                Quintales Día
-                            </div>
-                            <div class="stat-value"
-                                style="color:#D84315;">
-                                ${totalQty.toFixed(2)} qq
-                            </div>
-                        </div>
-                        <div class="stat-card">
-                            <div class="stat-label">
-                                Total Pagado
-                            </div>
-                            <div class="stat-value"
-                                style="color:#388E3C;">
-                                Q${totalAmount.toFixed(2)}
-                            </div>
-                        </div>
-                        <div class="stat-card">
-                            <div class="stat-label">
-                                Ganancia
-                            </div>
-                            <div class="stat-value"
-                                style="color:#1976D2;">
-                                Q${totalProfit.toFixed(2)}
-                            </div>
-                        </div>
-                    </div>
-                    ${coffeeTotalsHtml}
-                    <div class="table-container">
-                        <table>
-                            <thead>
-                                <tr>
-                                    <th>Recibo</th>
-                                    <th>Cliente</th>
-                                    <th>Tipo</th>
-                                    <th>Cantidad</th>
-                                    <th>Total</th>
-                                    <th>Estado</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                `;
-                purchases.forEach(p => {
-                    html += `
-                        <tr>
-                            <td>${p.receiptNumber}</td>
-                            <td>
-                                <b>${p.clientName}</b>
-                            </td>
-                            <td>${p.coffeeType}</td>
-                            <td>${p.quantityDisplay}</td>
-                            <td>
-                                <b>${p.totalDisplay}</b>
-                            </td>
-                            <td>
-                                <span class="badge ${p.paid ? 'badge-success' : 'badge-danger'}">
-                                    ${p.paid ? 'Pagado' : 'Pendiente'}
-                                </span>
-                            </td>
-                        </tr>
-                    `;
-                });
-                html += `
-                            </tbody>
-                        </table>
-                    </div>
-                `;
-                results.innerHTML = html;
+      const date = document.getElementById('reportDailyDate').value;
+      const results = document.getElementById('reportDailyResults');
+      if (!date || !results) return;
+      results.innerHTML = '<div class="loading">Cargando...</div>';
+      db.collection('Compras')
+        .where('date', '==', date)
+        .get()
+        .then(snapshot => {
+          let purchases = [];
+          let totalAmount = 0;
+          let totalQty = 0;
+          let totalProfit = 0;
+          let coffeeSummary = {};
+          snapshot.forEach(doc => {
+            let p = doc.data();
+            totalQty += parseFloat(p.quantity) || 0;
+            const tipo = p.coffeeType || 'Sin Tipo';
+            if (!coffeeSummary[tipo]) {
+              coffeeSummary[tipo] = { quintales: 0, pagado: 0, pendiente: 0 };
+            }
+            coffeeSummary[tipo].quintales += parseFloat(p.quantity) || 0;
+            if (p.paid) {
+              coffeeSummary[tipo].pagado += parseFloat(p.total) || 0;
+              totalAmount += parseFloat(p.total) || 0;
+              totalProfit += parseFloat(p.profit) || 0;
+            } else {
+              coffeeSummary[tipo].pendiente += parseFloat(p.total) || 0;
+            }
+            purchases.push({
+              ...p,
+              quantityDisplay: (p.quantity || 0) + ' ' + (p.unit || 'quintales'),
+              totalDisplay: 'Q' + (p.total || 0).toFixed(2)
             });
+          });
+          if (purchases.length === 0) {
+            results.innerHTML = '<p style="text-align:center; padding:20px; color:var(--text-secondary);">No hay compras en esta fecha.</p>';
+            return;
+          }
+          let coffeeTotalsHtml = `
+            <div class="summary-box" style="margin:15px 0;">
+              <h4 style="margin-bottom:12px;">☕ Resumen por Variedad de Café</h4>
+              <div class="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Tipo</th>
+                      <th>Quintales</th>
+                      <th>Pagado</th>
+                      <th>Pendiente</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+          `;
+          let totalCoffeeQty = 0;
+          let totalCoffeePaid = 0;
+          let totalCoffeePending = 0;
+          Object.keys(coffeeSummary).forEach(tipo => {
+            totalCoffeeQty += coffeeSummary[tipo].quintales;
+            totalCoffeePaid += coffeeSummary[tipo].pagado;
+            totalCoffeePending += coffeeSummary[tipo].pendiente;
+            coffeeTotalsHtml += `
+              <tr>
+                <td>${tipo}</td>
+                <td class="mono">${coffeeSummary[tipo].quintales.toFixed(2)} qq</td>
+                <td class="mono profit-positive" style="font-weight:bold;">Q${coffeeSummary[tipo].pagado.toFixed(2)}</td>
+                <td class="mono" style="color:var(--accent-amber); font-weight:bold;">Q${coffeeSummary[tipo].pendiente.toFixed(2)}</td>
+              </tr>
+            `;
+          });
+          coffeeTotalsHtml += `
+              <tr style="font-weight:bold; background:var(--bg-elevated);">
+                <td>TOTAL</td>
+                <td class="mono">${totalCoffeeQty.toFixed(2)} qq</td>
+                <td class="mono profit-positive">Q${totalCoffeePaid.toFixed(2)}</td>
+                <td class="mono" style="color:var(--accent-amber);">Q${totalCoffeePending.toFixed(2)}</td>
+              </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          `;
+          let html = `
+            <div class="stats" style="margin:15px 0;">
+              <div class="stat-card amber">
+                <div class="stat-label">Quintales Día</div>
+                <div class="stat-value amber">${totalQty.toFixed(2)} qq</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-label">Total Pagado</div>
+                <div class="stat-value agro">Q${totalAmount.toFixed(2)}</div>
+              </div>
+              <div class="stat-card cyan">
+                <div class="stat-label">Ganancia</div>
+                <div class="stat-value cyan">Q${totalProfit.toFixed(2)}</div>
+              </div>
+            </div>
+            ${coffeeTotalsHtml}
+            <div class="table-container">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Recibo</th>
+                    <th>Cliente</th>
+                    <th>Tipo</th>
+                    <th>Cantidad</th>
+                    <th>Total</th>
+                    <th>Estado</th>
+                  </tr>
+                </thead>
+                <tbody>
+          `;
+          purchases.forEach(p => {
+            html += `
+              <tr>
+                <td class="mono">${p.receiptNumber}</td>
+                <td><b>${p.clientName}</b></td>
+                <td>${p.coffeeType}</td>
+                <td class="mono">${p.quantityDisplay}</td>
+                <td class="mono"><b>${p.totalDisplay}</b></td>
+                <td>
+                  <span class="badge ${p.paid ? 'badge-success' : 'badge-danger'}">
+                    ${p.paid ? 'Pagado' : 'Pendiente'}
+                  </span>
+                </td>
+              </tr>
+            `;
+          });
+          html += `</tbody></table></div>`;
+          results.innerHTML = html;
+        });
     }
 
     function loadPaymentsReportInline() {
       const date = document.getElementById('reportPaymentsDate').value;
       const results = document.getElementById('reportPaymentsResults');
       if (!date || !results) return;
-      results.innerHTML = '<p style="text-align:center; padding:20px;">Cargando pagos...</p>';
+      results.innerHTML = '<div class="loading">Cargando pagos...</div>';
 
       db.collection('Compras').where('paymentDate', '==', date).where('paid', '==', true).get().then(snapshot => {
         currentPaymentData = [];
@@ -1043,7 +890,7 @@
           let p = doc.data();
           currentPaymentData.push({
             ...p,
-			comment: p.comment || '',
+            comment: p.comment || '',
             quantityDisplay: (p.quantity || 0) + ' ' + (p.unit || 'quintales'),
             pricePerQuintalDisplay: 'Q' + (p.pricePerQuintal || 0).toFixed(2),
             totalDisplay: 'Q' + (p.total || 0).toFixed(2),
@@ -1067,16 +914,16 @@
       const results = document.getElementById('reportPaymentsResults');
       if (!results) return;
       if (payments.length === 0) {
-        results.innerHTML = '<p style="text-align:center; padding:20px; color:#666;">No hay pagos registrados.</p>';
+        results.innerHTML = '<p style="text-align:center; padding:20px; color:var(--text-secondary);">No hay pagos registrados.</p>';
         return;
       }
       let totalPaidSum = 0;
       let html = `<div class="table-container" style="margin-top:15px;"><table><thead><tr><th>Recibo</th><th>Cliente</th><th>Tipo</th><th>Cantidad</th><th>Precio/qq</th><th>Total</th><th>Comentario</th><th>Fecha</th></tr></thead><tbody>`;
       payments.forEach(p => {
         totalPaidSum += (p.total || 0);
-        html += `<tr><td>${p.receiptNumber}</td><td><b>${p.clientName}</b></td><td>${p.coffeeType}</td><td>${p.quantityDisplay}</td><td>${p.pricePerQuintalDisplay}</td><td style="color:#388E3C; font-weight:bold;">${p.totalDisplay}</td><td>${p.comment || '-'}</td><td>${p.paymentDateDisplay}</td></tr>`;
+        html += `<tr><td class="mono">${p.receiptNumber}</td><td><b>${p.clientName}</b></td><td>${p.coffeeType}</td><td class="mono">${p.quantityDisplay}</td><td class="mono">${p.pricePerQuintalDisplay}</td><td class="mono profit-positive" style="font-weight:bold;">${p.totalDisplay}</td><td>${p.comment || '-'}</td><td class="mono">${p.paymentDateDisplay}</td></tr>`;
       });
-      html += `</tbody></table></div><div style="margin-top:15px; padding:15px; background:#E8F5E9; border-radius:8px;"><p style="font-size:16px; font-weight:bold; color:#2E7D32;">Total Pagado: Q${totalPaidSum.toFixed(2)}</p></div>`;
+      html += `</tbody></table></div><div class="summary-box"><p style="font-size:16px; font-weight:bold; color:var(--accent-agro);">Total Pagado: <span class="mono">Q${totalPaidSum.toFixed(2)}</span></p></div>`;
       results.innerHTML = html;
     }
 
@@ -1085,7 +932,7 @@
       const month = document.getElementById('reportExpenseMonth').value;
       const results = document.getElementById('reportExpenseResults');
       if (!year || !month || !results) return;
-      results.innerHTML = '<p style="text-align:center; padding:20px;">Cargando gastos...</p>';
+      results.innerHTML = '<div class="loading">Cargando gastos...</div>';
 
       db.collection('Gastos').get().then(snapshot => {
         let totalExpenses = 0;
@@ -1108,13 +955,13 @@
         });
 
         if (expensesList.length === 0) {
-          results.innerHTML = `<p style="text-align:center; padding:20px; color:#666;">No hay gastos en ${monthNames[parseInt(month)]} ${year}.</p>`;
+          results.innerHTML = `<p style="text-align:center; padding:20px; color:var(--text-secondary);">No hay gastos en ${monthNames[parseInt(month)]} ${year}.</p>`;
           return;
         }
 
-        let html = `<h4 style="margin-bottom:10px;">Gastos: ${monthNames[parseInt(month)]} ${year} (Total: Q${totalExpenses.toFixed(2)})</h4><div class="table-container"><table><thead><tr><th>Fecha</th><th>Rubro</th><th>Monto</th><th>Descripción</th></tr></thead><tbody>`;
+        let html = `<h4 style="margin-bottom:12px;">Gastos: ${monthNames[parseInt(month)]} ${year} (<span class="mono" style="color:var(--accent-danger);">Total: Q${totalExpenses.toFixed(2)}</span>)</h4><div class="table-container"><table><thead><tr><th>Fecha</th><th>Rubro</th><th>Monto</th><th>Descripción</th></tr></thead><tbody>`;
         expensesList.forEach(e => {
-          html += `<tr><td>${e.date}</td><td>${e.rubro}</td><td style="color:#C62828; font-weight:bold;">Q${e.amount.toFixed(2)}</td><td>${e.description}</td></tr>`;
+          html += `<tr><td class="mono">${e.date}</td><td>${e.rubro}</td><td class="mono profit-negative" style="font-weight:bold;">Q${e.amount.toFixed(2)}</td><td>${e.description}</td></tr>`;
         });
         html += `</tbody></table></div>`;
         results.innerHTML = html;
@@ -1125,7 +972,7 @@
       const date = document.getElementById('reportMovementsDate').value;
       const results = document.getElementById('reportMovementsResults');
       if (!date || !results) return;
-      results.innerHTML = '<p style="text-align:center; padding:20px;">Cargando...</p>';
+      results.innerHTML = '<div class="loading">Cargando...</div>';
 
       db.collection('MovimientosCaja').where('fecha', '==', date).get().then(snapshot => {
         let movements = [];
@@ -1142,13 +989,13 @@
         });
 
         if (movements.length === 0) {
-          results.innerHTML = '<p style="text-align:center; padding:20px; color:#666;">No hay movimientos en esta fecha.</p>';
+          results.innerHTML = '<p style="text-align:center; padding:20px; color:var(--text-secondary);">No hay movimientos en esta fecha.</p>';
           return;
         }
 
-        let html = `<h4 style="margin-bottom:10px;">Ingresos (Total: Q${totalSum.toFixed(2)})</h4><div class="table-container"><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Monto</th><th>Descripción</th></tr></thead><tbody>`;
+        let html = `<h4 style="margin-bottom:12px;">Ingresos (<span class="mono" style="color:var(--accent-cyan);">Total: Q${totalSum.toFixed(2)}</span>)</h4><div class="table-container"><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Monto</th><th>Descripción</th></tr></thead><tbody>`;
         movements.forEach(m => {
-          html += `<tr><td>${m.date}</td><td>${m.type}</td><td style="color:#00838F; font-weight:bold;">Q${m.amount.toFixed(2)}</td><td>${m.description}</td></tr>`;
+          html += `<tr><td class="mono">${m.date}</td><td>${m.type}</td><td class="mono" style="color:var(--accent-cyan); font-weight:bold;">Q${m.amount.toFixed(2)}</td><td>${m.description}</td></tr>`;
         });
         html += `</tbody></table></div>`;
         results.innerHTML = html;
@@ -1205,11 +1052,7 @@
         receiptNumber, clientName, date: purchaseDate, coffeeType, quantity, unit: unit || 'quintales',
         pricePerQuintal: 0, benefitPrice: 0, total: 0, profit: 0, paid: false, paymentDate: '', comment: '', user: currentUser || 'Admin', paymentMethod: 'Efectivo'
       }).then(() => {
-        registrarAuditoria(
-        'Compra registrada',
-        receiptNumber,
-        `${clientName} - ${coffeeType} - ${quantity} ${unit}`
-        );
+        registrarAuditoria('Compra registrada', receiptNumber, `${clientName} - ${coffeeType} - ${quantity} ${unit}`);
         document.getElementById('confReceiptNumber').textContent = receiptNumber;
         document.getElementById('printConfirmModal').style.display = 'block';
         toggleForm();
@@ -1230,15 +1073,13 @@
     async function openPaymentModal(purchaseId) {
       const cajaAbierta = await validarCajaAbierta();
       if (!cajaAbierta) {
-          alert(
-              '❌ Debe abrir la caja antes de realizar pagos.'
-          );
-          return;
+        alert('❌ Debe abrir la caja antes de realizar pagos.');
+        return;
       }
       selectedPurchase = allPurchases.find(p => p.id === purchaseId);
       if (!selectedPurchase) return;
       const pPrice = currentPrices[selectedPurchase.coffeeType] ? currentPrices[selectedPurchase.coffeeType].purchasePrice : 0;
-      document.getElementById('paymentDetails').innerHTML = `<p><strong>Recibo:</strong> ${selectedPurchase.receiptNumber}</p><p><strong>Cliente:</strong> ${selectedPurchase.clientName}</p>`;
+      document.getElementById('paymentDetails').innerHTML = `<p><strong>Recibo:</strong> <span class="mono" style="color:var(--accent-agro);">${selectedPurchase.receiptNumber}</span></p><p><strong>Cliente:</strong> ${selectedPurchase.clientName}</p>`;
       document.getElementById('paymentPrice').value = pPrice;
       document.getElementById('paymentComment').value = '';
       calculatePaymentTotal();
@@ -1261,10 +1102,8 @@
     async function confirmPayment() {
       const cajaAbierta = await validarCajaAbierta();
       if (!cajaAbierta) {
-          alert(
-              '❌ La caja está cerrada.'
-          );
-          return;
+        alert('❌ La caja está cerrada.');
+        return;
       }
       if (!selectedPurchase) return;
       const price = parseFloat(document.getElementById('paymentPrice').value);
@@ -1281,11 +1120,7 @@
       db.collection('Compras').doc(selectedPurchase.id).update({
         pricePerQuintal: price, benefitPrice, total, profit, paid: true, paymentDate: getServerDate(), comment, paymentMethod
       }).then(() => {
-        registrarAuditoria(
-        'Pago realizado',
-        selectedPurchase.receiptNumber,
-        `Total Q${total.toFixed(2)} - ${paymentMethod}`
-        );
+        registrarAuditoria('Pago realizado', selectedPurchase.receiptNumber, `Total Q${total.toFixed(2)} - ${paymentMethod}`);
         alert('✅ Pago registrado.');
         closePaymentModal();
         loadData();
@@ -1295,32 +1130,18 @@
     function printReceipt(receiptNumber) {
       const p = allPurchases.find(item => item.receiptNumber === receiptNumber);
       if (!p) return;
-      const logoUrl = 'https://lh3.googleusercontent.com/d/12r5Tple_rioInO71lUVqrkpVeoft77Ei';
-      let html = `<div style="text-align: center;"><img src="${logoUrl}" style="max-width: 50mm; height: auto;"><h3 style="font-size:12px;">2 Avenida 5-17 zona 1, </h3><p style="margin: 2px 0; font-size: 11px;">Compra de Café</p><p style="margin: 2px 0; font-size: 11px;">--------------------------------</p></div>
-      <div style="margin-bottom: 5px;">
-            <strong>Recibo:</strong> ${p.receiptNumber}
-        </div>
-        <div style="margin-bottom: 5px;">
-            <strong>Fecha:</strong> ${p.dateDisplay || p.date}
-        </div>
-        <div style="margin-bottom: 5px;">
-            <strong>Cliente:</strong> ${p.clientName}
-        </div>
-        <div style="margin-bottom: 5px;">
-            <strong>Tipo Café:</strong> ${p.coffeeType}
-        </div>
-        <div style="margin-bottom: 5px;">
-            <strong>Cantidad:</strong> ${p.quantity} ${p.unit}
-        </div>
-        <div style="margin-bottom: 5px;">
-            <strong>Estado:</strong> ${p.paid ? 'Pagado' : 'Pendiente'}
-        </div>
-        <div style="margin-bottom: 5px;">
-            <strong>Total:</strong> Q${(p.total || 0).toFixed(2)}
-        </div>`;
-	  if (p.comment) {
-		  html += `<br><p><strong>Observaciones:</strong></p><p>${p.comment}</p>
-    `;}
+      const logoUrl = 'https://drive.google.com/thumbnail?id=1sx_dfNXMrbpsb8gMn6UFEqT-RLmbMTGV&sz=w200';
+      let html = `<div style="text-align: center; color: #000;"><img src="${logoUrl}" style="max-width: 50mm; height: auto;"><h3 style="font-size:12px; color:#000;">Dirección </h3><p style="margin: 2px 0; font-size: 11px;">Compra de Café</p><p style="margin: 2px 0; font-size: 11px;">--------------------------------</p></div>
+      <div style="margin-bottom: 5px;"><strong>Recibo:</strong> ${p.receiptNumber}</div>
+      <div style="margin-bottom: 5px;"><strong>Fecha:</strong> ${p.dateDisplay || p.date}</div>
+      <div style="margin-bottom: 5px;"><strong>Cliente:</strong> ${p.clientName}</div>
+      <div style="margin-bottom: 5px;"><strong>Tipo Café:</strong> ${p.coffeeType}</div>
+      <div style="margin-bottom: 5px;"><strong>Cantidad:</strong> ${p.quantity} ${p.unit}</div>
+      <div style="margin-bottom: 5px;"><strong>Estado:</strong> ${p.paid ? 'Pagado' : 'Pendiente'}</div>
+      <div style="margin-bottom: 5px;"><strong>Total:</strong> Q${(p.total || 0).toFixed(2)}</div>`;
+      if (p.comment) {
+        html += `<br><p><strong>Observaciones:</strong></p><p>${p.comment}</p>`;
+      }
       document.getElementById('ticketDetails').innerHTML = html;
       document.getElementById('thermalTicketModal').style.display = 'block';
     }
@@ -1332,10 +1153,8 @@
     async function openBatchPayment() {
       const cajaAbierta = await validarCajaAbierta();
       if (!cajaAbierta) {
-          alert(
-              '❌ Debe abrir la caja antes de realizar pagos.'
-          );
-          return;
+        alert('❌ Debe abrir la caja antes de realizar pagos.');
+        return;
       }
       const pendingPurchases = allPurchases.filter(p => !p.paid);
       if (pendingPurchases.length === 0) {
@@ -1351,7 +1170,7 @@
         const pPrice = currentPrices[p.coffeeType] ? currentPrices[p.coffeeType].purchasePrice : 0;
         const subtotal = pPrice * p.quantity;
         totalSum += subtotal;
-        html += `<div class="batch-payment-item" data-id="${p.id}"><p>Recibo: ${p.receiptNumber} - ${p.quantity} ${p.unit}</p><input type="number" step="0.01" value="${pPrice.toFixed(2)}" class="batch-price-input" data-id="${p.id}" data-qty="${p.quantity}" oninput="updateBatchTotal()" style="width:100%;"></div>`;
+        html += `<div class="batch-payment-item" data-id="${p.id}"><p style="margin-bottom:8px;">Recibo: <span class="mono" style="color:var(--accent-agro);">${p.receiptNumber}</span> - ${p.quantity} ${p.unit}</p><input type="number" step="0.01" value="${pPrice.toFixed(2)}" class="batch-price-input" data-id="${p.id}" data-qty="${p.quantity}" oninput="updateBatchTotal()" style="width:100%;"></div>`;
       });
       document.getElementById('batchPaymentList').innerHTML = html;
       document.getElementById('batchTotalAmount').textContent = 'Q' + totalSum.toFixed(2);
@@ -1374,10 +1193,8 @@
     async function confirmBatchPayment() {
       const cajaAbierta = await validarCajaAbierta();
       if (!cajaAbierta) {
-          alert(
-              '❌ La caja está cerrada.'
-          );
-          return;
+        alert('❌ La caja está cerrada.');
+        return;
       }
       const items = document.querySelectorAll('.batch-payment-item');
       if (items.length === 0) return;
@@ -1427,7 +1244,7 @@
       }
       const results = document.getElementById('reportWeeklyResults');
       if (!results) return;
-      results.innerHTML = '<p style="text-align:center; padding:20px;">Cargando...</p>';
+      results.innerHTML = '<div class="loading">Cargando...</div>';
 
       db.collection('Compras').get().then(snapshot => {
         let weeklyPurchases = [];
@@ -1445,13 +1262,13 @@
         });
 
         if (weeklyPurchases.length === 0) {
-          results.innerHTML = '<p style="text-align:center; padding:20px; color:#666;">No hay compras en esta semana.</p>';
+          results.innerHTML = '<p style="text-align:center; padding:20px; color:var(--text-secondary);">No hay compras en esta semana.</p>';
           return;
         }
 
-        let html = `<div class="stats" style="margin-bottom:15px;"><div class="stat-card"><div class="stat-label">Quintales Semana</div><div class="stat-value" style="color:#D84315;">${totalQty.toFixed(2)} qq</div></div><div class="stat-card"><div class="stat-label">Monto Pagado</div><div class="stat-value" style="color:#388E3C;">Q${totalPaid.toFixed(2)}</div></div><div class="stat-card"><div class="stat-label">Ganancia</div><div class="stat-value" style="color:#1976D2;">Q${totalProfit.toFixed(2)}</div></div></div><div class="table-container"><table><thead><tr><th>Fecha</th><th>Recibo</th><th>Cliente</th><th>Tipo</th><th>Cantidad</th><th>Total</th><th>Estado</th></tr></thead><tbody>`;
+        let html = `<div class="stats" style="margin-bottom:15px;"><div class="stat-card amber"><div class="stat-label">Quintales Semana</div><div class="stat-value amber">${totalQty.toFixed(2)} qq</div></div><div class="stat-card"><div class="stat-label">Monto Pagado</div><div class="stat-value agro">Q${totalPaid.toFixed(2)}</div></div><div class="stat-card cyan"><div class="stat-label">Ganancia</div><div class="stat-value cyan">Q${totalProfit.toFixed(2)}</div></div></div><div class="table-container"><table><thead><tr><th>Fecha</th><th>Recibo</th><th>Cliente</th><th>Tipo</th><th>Cantidad</th><th>Total</th><th>Estado</th></tr></thead><tbody>`;
         weeklyPurchases.forEach(p => {
-          html += `<tr><td>${p.dateDisplay}</td><td>${p.receiptNumber}</td><td><b>${p.clientName}</b></td><td>${p.coffeeType}</td><td>${p.quantityDisplay}</td><td><b>${p.totalDisplay}</b></td><td><span class="badge ${p.paid ? 'badge-success' : 'badge-danger'}">${p.paid ? 'Pagado' : 'Pendiente'}</span></td></tr>`;
+          html += `<tr><td class="mono">${p.dateDisplay}</td><td class="mono">${p.receiptNumber}</td><td><b>${p.clientName}</b></td><td>${p.coffeeType}</td><td class="mono">${p.quantityDisplay}</td><td class="mono"><b>${p.totalDisplay}</b></td><td><span class="badge ${p.paid ? 'badge-success' : 'badge-danger'}">${p.paid ? 'Pagado' : 'Pendiente'}</span></td></tr>`;
         });
         html += `</tbody></table></div>`;
         results.innerHTML = html;
@@ -1466,7 +1283,7 @@
 
       const year = yearSelect.value;
       const month = monthSelect.value;
-      results.innerHTML = '<p style="text-align:center; padding:20px;">Cargando...</p>';
+      results.innerHTML = '<div class="loading">Cargando...</div>';
 
       db.collection('Compras').get().then(snapshot => {
         let monthlyPurchases = [];
@@ -1488,631 +1305,429 @@
         });
 
         if (monthlyPurchases.length === 0) {
-          results.innerHTML = `<p style="text-align:center; padding:20px; color:#666;">No hay compras en ${monthNames[parseInt(month)]} ${year}.</p>`;
+          results.innerHTML = `<p style="text-align:center; padding:20px; color:var(--text-secondary);">No hay compras en ${monthNames[parseInt(month)]} ${year}.</p>`;
           return;
         }
 
-        let html = `<h4 style="margin-bottom:15px;">Reporte Mensual: ${monthNames[parseInt(month)]} ${year}</h4><div class="stats" style="margin-bottom:15px;"><div class="stat-card"><div class="stat-label">Quintales Mes</div><div class="stat-value" style="color:#D84315;">${totalQty.toFixed(2)} qq</div></div><div class="stat-card"><div class="stat-label">Monto Pagado</div><div class="stat-value" style="color:#388E3C;">Q${totalPaid.toFixed(2)}</div></div><div class="stat-card"><div class="stat-label">Ganancia</div><div class="stat-value" style="color:#1976D2;">Q${totalProfit.toFixed(2)}</div></div></div><div class="table-container"><table><thead><tr><th>Fecha</th><th>Recibo</th><th>Cliente</th><th>Tipo</th><th>Cantidad</th><th>Total</th><th>Estado</th></tr></thead><tbody>`;
+        let html = `<h4 style="margin-bottom:15px;">Reporte Mensual: ${monthNames[parseInt(month)]} ${year}</h4><div class="stats" style="margin-bottom:15px;"><div class="stat-card amber"><div class="stat-label">Quintales Mes</div><div class="stat-value amber">${totalQty.toFixed(2)} qq</div></div><div class="stat-card"><div class="stat-label">Monto Pagado</div><div class="stat-value agro">Q${totalPaid.toFixed(2)}</div></div><div class="stat-card cyan"><div class="stat-label">Ganancia</div><div class="stat-value cyan">Q${totalProfit.toFixed(2)}</div></div></div><div class="table-container"><table><thead><tr><th>Fecha</th><th>Recibo</th><th>Cliente</th><th>Tipo</th><th>Cantidad</th><th>Total</th><th>Estado</th></tr></thead><tbody>`;
         monthlyPurchases.forEach(p => {
-          html += `<tr><td>${p.dateDisplay}</td><td>${p.receiptNumber}</td><td><b>${p.clientName}</b></td><td>${p.coffeeType}</td><td>${p.quantityDisplay}</td><td><b>${p.totalDisplay}</b></td><td><span class="badge ${p.paid ? 'badge-success' : 'badge-danger'}">${p.paid ? 'Pagado' : 'Pendiente'}</span></td></tr>`;
+          html += `<tr><td class="mono">${p.dateDisplay}</td><td class="mono">${p.receiptNumber}</td><td><b>${p.clientName}</b></td><td>${p.coffeeType}</td><td class="mono">${p.quantityDisplay}</td><td class="mono"><b>${p.totalDisplay}</b></td><td><span class="badge ${p.paid ? 'badge-success' : 'badge-danger'}">${p.paid ? 'Pagado' : 'Pendiente'}</span></td></tr>`;
         });
         html += `</tbody></table></div>`;
         results.innerHTML = html;
       });
     }
+
     function loadAuditReport() {
-            const results =
-                document.getElementById('reportAuditResults');
-            results.innerHTML =
-                '<p style="padding:20px;text-align:center;">Cargando...</p>';
-            const userFilter =
-                document.getElementById('auditSearchUser')
-                    .value
-                    .toLowerCase();
-            const actionFilter =
-                document.getElementById('auditSearchAction')
-                    .value
-                    .toLowerCase();
-            db.collection('Auditoria')
-            .orderBy('timestamp', 'desc')
-            .limit(300)
-            .get()
-            .then(snapshot => {
-                let html = `
-                <div class="table-container">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Fecha</th>
-                                <th>Hora</th>
-                                <th>Usuario</th>
-                                <th>Acción</th>
-                                <th>Documento</th>
-                                <th>Detalle</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                `;
-                let registros = 0;
-                snapshot.forEach(doc => {
-                    const a = doc.data();
-                    const usuario =
-                        (a.usuario || '').toLowerCase();
-                    const accion =
-                        (a.accion || '').toLowerCase();
-                    if (
-                        userFilter &&
-                        !usuario.includes(userFilter)
-                    ) return;
-                    if (
-                        actionFilter &&
-                        !accion.includes(actionFilter)
-                    ) return;
-                    registros++;
-                    html += `
-                    <tr>
-                        <td>${a.fecha || ''}</td>
-                        <td>${a.hora || ''}</td>
-                        <td><b>${a.usuario || ''}</b></td>
-                        <td>${a.accion || ''}</td>
-                        <td>${a.documento || ''}</td>
-                        <td>${a.detalle || ''}</td>
-                    </tr>
-                    `;
-                });
-                if (registros === 0) {
-                    html += `
-                    <tr>
-                        <td colspan="6"
-                            style="text-align:center;">
-                            No hay registros
-                        </td>
-                    </tr>
-                    `;
-                }
-                html += `
-                        </tbody>
-                    </table>
-                </div>
-                `;
-                results.innerHTML = html;
-            });
+      const results = document.getElementById('reportAuditResults');
+      results.innerHTML = '<div class="loading">Cargando...</div>';
+      const userFilter = document.getElementById('auditSearchUser').value.toLowerCase();
+      const actionFilter = document.getElementById('auditSearchAction').value.toLowerCase();
+      db.collection('Auditoria')
+        .orderBy('timestamp', 'desc')
+        .limit(300)
+        .get()
+        .then(snapshot => {
+          let html = `
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>Fecha</th>
+                  <th>Hora</th>
+                  <th>Usuario</th>
+                  <th>Acción</th>
+                  <th>Documento</th>
+                  <th>Detalle</th>
+                </tr>
+              </thead>
+              <tbody>
+          `;
+          let registros = 0;
+          snapshot.forEach(doc => {
+            const a = doc.data();
+            const usuario = (a.usuario || '').toLowerCase();
+            const accion = (a.accion || '').toLowerCase();
+            if (userFilter && !usuario.includes(userFilter)) return;
+            if (actionFilter && !accion.includes(actionFilter)) return;
+            registros++;
+            html += `
+            <tr>
+              <td class="mono">${a.fecha || ''}</td>
+              <td class="mono">${a.hora || ''}</td>
+              <td><b>${a.usuario || ''}</b></td>
+              <td>${a.accion || ''}</td>
+              <td class="mono">${a.documento || ''}</td>
+              <td>${a.detalle || ''}</td>
+            </tr>
+            `;
+          });
+          if (registros === 0) {
+            html += `<tr><td colspan="6" style="text-align:center; color:var(--text-secondary);">No hay registros</td></tr>`;
+          }
+          html += `</tbody></table></div>`;
+          results.innerHTML = html;
+        });
     }
+
     function exportPurchasesExcel() {
-        const data = allPurchases.map(p => ({
-            Recibo: p.receiptNumber,
-            Cliente: p.clientName,
-            TipoCafe: p.coffeeType,
-            Cantidad: p.quantity,
-            Unidad: p.unit,
-            PrecioCompra: p.pricePerQuintal,
-            PrecioBeneficio: p.benefitPrice,
-            Total: p.total,
-            Ganancia: p.profit,
-            Estado: p.paid ? 'Pagado' : 'Pendiente',
-            FechaCompra: p.date,
-            FechaPago: p.paymentDate,
-            Usuario: p.user
-        }));
-        const worksheet =
-            XLSX.utils.json_to_sheet(data);
-        const workbook =
-            XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(
-            workbook,
-            worksheet,
-            "Compras"
-        );
-        const fecha =
-            getServerDate();
-        XLSX.writeFile(
-            workbook,
-            `Compras_${fecha}.xlsx`
-        );
+      const data = allPurchases.map(p => ({
+        Recibo: p.receiptNumber,
+        Cliente: p.clientName,
+        TipoCafe: p.coffeeType,
+        Cantidad: p.quantity,
+        Unidad: p.unit,
+        PrecioCompra: p.pricePerQuintal,
+        PrecioBeneficio: p.benefitPrice,
+        Total: p.total,
+        Ganancia: p.profit,
+        Estado: p.paid ? 'Pagado' : 'Pendiente',
+        FechaCompra: p.date,
+        FechaPago: p.paymentDate,
+        Usuario: p.user
+      }));
+      const worksheet = XLSX.utils.json_to_sheet(data);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, "Compras");
+      const fecha = getServerDate();
+      XLSX.writeFile(workbook, `Compras_${fecha}.xlsx`);
     }
     
     function loadDashboard() {
-        console.log("Dashboard ejecutado");
-        let totalQty = 0;
-        let totalPaid = 0;
-        let totalProfit = 0;
-        const tiposCafe = {};
-        allPurchases.forEach(p => {
-            totalQty += parseFloat(p.quantity) || 0;
-            if (p.paid) {
-                totalPaid += parseFloat(p.total) || 0;
-                totalProfit += parseFloat(p.profit) || 0;
-            }
-            const tipo = p.coffeeType || 'Sin Tipo';
-            tiposCafe[tipo] =
-                (tiposCafe[tipo] || 0) +
-                (parseFloat(p.quantity) || 0);
-        });
-        document.getElementById('dashboardQty')
-            .textContent = totalQty.toFixed(2);
-        document.getElementById('dashboardPaid')
-            .textContent = 'Q' + totalPaid.toFixed(2);
-        document.getElementById('dashboardProfit')
-            .textContent = 'Q' + totalProfit.toFixed(2);
-        const labels = Object.keys(tiposCafe);
-        const values = Object.values(tiposCafe);
-        const ctx =
-            document.getElementById('coffeeTypeChart');
-        if (!ctx) return;
-        if (coffeeTypeChart) {
-            coffeeTypeChart.destroy();
+      let totalQty = 0;
+      let totalPaid = 0;
+      let totalProfit = 0;
+      const tiposCafe = {};
+      allPurchases.forEach(p => {
+        totalQty += parseFloat(p.quantity) || 0;
+        if (p.paid) {
+          totalPaid += parseFloat(p.total) || 0;
+          totalProfit += parseFloat(p.profit) || 0;
         }
-        coffeeTypeChart = new Chart(ctx, {
-            type: 'pie',
-            data: {
-                labels: labels,
-                datasets: [{
-                    data: values,
-                    backgroundColor: [
-                        '#D84315',
-                        '#388E3C',
-                        '#1976D2',
-                        '#FF6F00',
-                        '#7B1FA2',
-                        '#5D4037'
-                    ]
-                }]
+        const tipo = p.coffeeType || 'Sin Tipo';
+        tiposCafe[tipo] = (tiposCafe[tipo] || 0) + (parseFloat(p.quantity) || 0);
+      });
+      document.getElementById('dashboardQty').textContent = totalQty.toFixed(2);
+      document.getElementById('dashboardPaid').textContent = 'Q' + totalPaid.toFixed(2);
+      document.getElementById('dashboardProfit').textContent = 'Q' + totalProfit.toFixed(2);
+      const labels = Object.keys(tiposCafe);
+      const values = Object.values(tiposCafe);
+      const ctx = document.getElementById('coffeeTypeChart');
+      if (!ctx) return;
+      if (coffeeTypeChart) {
+        coffeeTypeChart.destroy();
+      }
+      coffeeTypeChart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: labels,
+          datasets: [{
+            data: values,
+            borderColor: '#111917',
+            borderWidth: 2,
+            backgroundColor: [
+              '#10B981', // Esmeralda Agro
+              '#F59E0B', // Ámbar Cosecha
+              '#06B6D4', // Cian Telemetría
+              '#34D399', // Verde Claro
+              '#D97706', // Cobre
+              '#64748B'  // Acero
+            ]
+          }]
+        },
+        options: {
+          responsive: true,
+          plugins: {
+            title: {
+              display: true,
+              text: 'Distribución por Tipo de Café (qq)',
+              color: '#F1F5F9',
+              font: { family: 'Plus Jakarta Sans', size: 14 }
             },
-            options: {
-                responsive: true,
-                plugins: {
-                    title: {
-                        display: true,
-                        text: 'Distribución por Tipo de Café'
-                    },
-                    legend: {
-                        position: 'bottom'
-                    }
-                }
+            legend: {
+              position: 'bottom',
+              labels: { color: '#94A3B8', font: { family: 'Plus Jakarta Sans' } }
             }
-        });  
-        const proveedores = {};
-        allPurchases.forEach(p => {
-            proveedores[p.clientName] =
-                (proveedores[p.clientName] || 0)
-                + (parseFloat(p.quantity) || 0);
-        });
-        const top10 = Object.entries(proveedores)
-            .sort((a,b) => b[1] - a[1])
-            .slice(0,10);
-        let html = `
+          }
+        }
+      });  
+      const proveedores = {};
+      allPurchases.forEach(p => {
+        proveedores[p.clientName] = (proveedores[p.clientName] || 0) + (parseFloat(p.quantity) || 0);
+      });
+      const top10 = Object.entries(proveedores).sort((a,b) => b[1] - a[1]).slice(0,10);
+      let html = `
+      <div class="table-container">
         <table>
-            <thead>
-                <tr>
-                    <th>Proveedor</th>
-                    <th>Quintales</th>
-                </tr>
-            </thead>
-            <tbody>
-        `;
-        top10.forEach(item => {
-            html += `
+          <thead>
             <tr>
-                <td>${item[0]}</td>
-                <td>
-                    <b>${item[1].toFixed(2)}</b>
-                </td>
+              <th>Productor</th>
+              <th>Quintales</th>
             </tr>
-            `;
-        });
+          </thead>
+          <tbody>
+      `;
+      top10.forEach(item => {
         html += `
-            </tbody>
-        </table>
+        <tr>
+          <td>${item[0]}</td>
+          <td class="mono" style="color:var(--accent-agro);"><b>${item[1].toFixed(2)} qq</b></td>
+        </tr>
         `;
-        document.getElementById(
-            'topProvidersTable'
-        ).innerHTML = html;  
+      });
+      html += `</tbody></table></div>`;
+      document.getElementById('topProvidersTable').innerHTML = html;  
     }
     
     function initClientMonthReport() {
-        const yearSelect =
-            document.getElementById(
-                'clientMonthYear'
-            );
-        const clientSelect =
-            document.getElementById(
-                'clientMonthClient'
-            );
-        if (!yearSelect || !clientSelect)
-            return;
-        yearSelect.innerHTML = '';
-        const currentYear =
-            new Date().getFullYear();
-        for(let y=currentYear; y>=2023; y--) {
-            const opt =
-                document.createElement('option');
-            opt.value = y;
-            opt.textContent = y;
-            yearSelect.appendChild(opt);
-        }
-        clientSelect.innerHTML =
-            '<option value="">Seleccione Cliente</option>';
-        allClients.forEach(client => {
-            const opt =
-                document.createElement('option');
-            opt.value = client;
-            opt.textContent = client;
-            clientSelect.appendChild(opt);
-        });
+      const yearSelect = document.getElementById('clientMonthYear');
+      const clientSelect = document.getElementById('clientMonthClient');
+      if (!yearSelect || !clientSelect) return;
+      yearSelect.innerHTML = '';
+      const currentYear = new Date().getFullYear();
+      for(let y=currentYear; y>=2023; y--) {
+        const opt = document.createElement('option');
+        opt.value = y;
+        opt.textContent = y;
+        yearSelect.appendChild(opt);
+      }
+      clientSelect.innerHTML = '<option value="">Seleccione Cliente</option>';
+      allClients.forEach(client => {
+        const opt = document.createElement('option');
+        opt.value = client;
+        opt.textContent = client;
+        clientSelect.appendChild(opt);
+      });
     }
 
     function loadClientMonthReport() {
-        const year =
-            document.getElementById(
-                'clientMonthYear'
-            ).value;
-        const month =
-            document.getElementById(
-                'clientMonthMonth'
-            ).value;
-        const client =
-            document.getElementById(
-                'clientMonthClient'
-            ).value;
-        if (!year || !month || !client)
-            return;
-        const compras =
-            allPurchases.filter(p => {
-                if (p.clientName !== client)
-                    return false;
-                if (!p.date)
-                    return false;
-                const parts =
-                    p.date.split('-');
-                return (
-                    parseInt(parts[0]) === parseInt(year)
-                    &&
-                    parseInt(parts[1]) === parseInt(month)
-                );
-            });
-        let totalQty = 0;
-        let totalPaid = 0;
-        let totalProfit = 0;
-        compras.forEach(c => {
-            totalQty +=
-                parseFloat(c.quantity) || 0;
-            totalPaid +=
-                parseFloat(c.total) || 0;
-            totalProfit +=
-                parseFloat(c.profit) || 0;
-        });
-        let html = `
-            <div class="stats">
-                <div class="stat-card">
-                    <div class="stat-label">
-                        Compras
-                    </div>
-                    <div class="stat-value">
-                        ${compras.length}
-                    </div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-label">
-                        Quintales
-                    </div>
-                    <div class="stat-value"
-                        style="color:#D84315;">
-                        ${totalQty.toFixed(2)}
-                    </div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-label">
-                        Total Pagado
-                    </div>
-                    <div class="stat-value"
-                        style="color:#388E3C;">
-                        Q${totalPaid.toFixed(2)}
-                    </div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-label">
-                        Ganancia
-                    </div>
-                    <div class="stat-value"
-                        style="color:#1976D2;">
-                        Q${totalProfit.toFixed(2)}
-                    </div>
-                </div>
-            </div>
-            <div class="table-container">
-                <table>
-                    <thead>
-                        <tr>
-                            <th>Fecha</th>
-                            <th>Recibo</th>
-                            <th>Tipo</th>
-                            <th>Cantidad</th>
-                            <th>Total</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-        `;
-        compras.forEach(c => {
-            html += `
-                <tr>
-                    <td>${c.dateDisplay}</td>
-                    <td>${c.receiptNumber}</td>
-                    <td>${c.coffeeType}</td>
-                    <td>${c.quantityDisplay}</td>
-                    <td>${c.totalDisplay}</td>
-                </tr>
-            `;
-        });
-        html += `
-                </tbody>
-            </table>
+      const year = document.getElementById('clientMonthYear').value;
+      const month = document.getElementById('clientMonthMonth').value;
+      const client = document.getElementById('clientMonthClient').value;
+      if (!year || !month || !client) return;
+      const compras = allPurchases.filter(p => {
+        if (p.clientName !== client) return false;
+        if (!p.date) return false;
+        const parts = p.date.split('-');
+        return (parseInt(parts[0]) === parseInt(year) && parseInt(parts[1]) === parseInt(month));
+      });
+      let totalQty = 0;
+      let totalPaid = 0;
+      let totalProfit = 0;
+      compras.forEach(c => {
+        totalQty += parseFloat(c.quantity) || 0;
+        totalPaid += parseFloat(c.total) || 0;
+        totalProfit += parseFloat(c.profit) || 0;
+      });
+      let html = `
+        <div class="stats">
+          <div class="stat-card">
+            <div class="stat-label">Compras</div>
+            <div class="stat-value">${compras.length}</div>
+          </div>
+          <div class="stat-card amber">
+            <div class="stat-label">Quintales</div>
+            <div class="stat-value amber">${totalQty.toFixed(2)}</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Total Pagado</div>
+            <div class="stat-value agro">Q${totalPaid.toFixed(2)}</div>
+          </div>
+          <div class="stat-card cyan">
+            <div class="stat-label">Ganancia</div>
+            <div class="stat-value cyan">Q${totalProfit.toFixed(2)}</div>
+          </div>
         </div>
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Recibo</th>
+                <th>Tipo</th>
+                <th>Cantidad</th>
+                <th>Total</th>
+              </tr>
+            </thead>
+            <tbody>
+      `;
+      compras.forEach(c => {
+        html += `
+          <tr>
+            <td class="mono">${c.dateDisplay}</td>
+            <td class="mono">${c.receiptNumber}</td>
+            <td>${c.coffeeType}</td>
+            <td class="mono">${c.quantityDisplay}</td>
+            <td class="mono">${c.totalDisplay}</td>
+          </tr>
         `;
-        document.getElementById(
-            'clientMonthResults'
-        ).innerHTML = html;
+      });
+      html += `</tbody></table></div>`;
+      document.getElementById('clientMonthResults').innerHTML = html;
     }
 
     function exportClientMonthExcel() {
-        const year =
-            document.getElementById('clientMonthYear').value;
-        const month =
-            document.getElementById('clientMonthMonth').value;
-        const client =
-            document.getElementById('clientMonthClient').value;
-        if (!year || !month || !client) {
-            alert('Seleccione año, mes y cliente.');
-            return;
-        }
-        const compras = allPurchases.filter(p => {
-            if (p.clientName !== client) return false;
-            if (!p.date) return false;
-            const parts = p.date.split('-');
-            return (
-                parseInt(parts[0]) === parseInt(year) &&
-                parseInt(parts[1]) === parseInt(month)
-            );
-        });
-        if (compras.length === 0) {
-            alert('No hay datos para exportar.');
-            return;
-        }
-        const data = compras.map(c => ({
-            Fecha: c.dateDisplay,
-            Recibo: c.receiptNumber,
-            Cliente: c.clientName,
-            TipoCafe: c.coffeeType,
-            Cantidad: c.quantity,
-            Unidad: c.unit,
-            PrecioCompra: c.pricePerQuintal,
-            PrecioBeneficio: c.benefitPrice,
-            Total: c.total,
-            Ganancia: c.profit,
-            Estado: c.paid ? 'Pagado' : 'Pendiente',
-            FechaPago: c.paymentDateDisplay || ''
-        }));
-        const worksheet =
-            XLSX.utils.json_to_sheet(data);
-        const workbook =
-            XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(
-            workbook,
-            worksheet,
-            'Cliente Mensual'
-        );
-        const monthNames = [
-            '',
-            'Enero',
-            'Febrero',
-            'Marzo',
-            'Abril',
-            'Mayo',
-            'Junio',
-            'Julio',
-            'Agosto',
-            'Septiembre',
-            'Octubre',
-            'Noviembre',
-            'Diciembre'
-        ];
-        const safeClient =
-            client.replace(/[^\w\s]/gi, '')
-                .replace(/\s+/g, '_');
-        XLSX.writeFile(
-            workbook,
-            `Cliente_${safeClient}_${monthNames[parseInt(month)]}_${year}.xlsx`
-        );
+      const year = document.getElementById('clientMonthYear').value;
+      const month = document.getElementById('clientMonthMonth').value;
+      const client = document.getElementById('clientMonthClient').value;
+      if (!year || !month || !client) {
+        alert('Seleccione año, mes y cliente.');
+        return;
+      }
+      const compras = allPurchases.filter(p => {
+        if (p.clientName !== client) return false;
+        if (!p.date) return false;
+        const parts = p.date.split('-');
+        return (parseInt(parts[0]) === parseInt(year) && parseInt(parts[1]) === parseInt(month));
+      });
+      if (compras.length === 0) {
+        alert('No hay datos para exportar.');
+        return;
+      }
+      const data = compras.map(c => ({
+        Fecha: c.dateDisplay,
+        Recibo: c.receiptNumber,
+        Cliente: c.clientName,
+        TipoCafe: c.coffeeType,
+        Cantidad: c.quantity,
+        Unidad: c.unit,
+        PrecioCompra: c.pricePerQuintal,
+        PrecioBeneficio: c.benefitPrice,
+        Total: c.total,
+        Ganancia: c.profit,
+        Estado: c.paid ? 'Pagado' : 'Pendiente',
+        FechaPago: c.paymentDateDisplay || ''
+      }));
+      const worksheet = XLSX.utils.json_to_sheet(data);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Cliente Mensual');
+      const monthNames = ['', 'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+      const safeClient = client.replace(/[^\w\s]/gi, '').replace(/\s+/g, '_');
+      XLSX.writeFile(workbook, `Cliente_${safeClient}_${monthNames[parseInt(month)]}_${year}.xlsx`);
     }
 
     function toggleUsersPanel() {
-        const panel =
-            document.getElementById('usersPanel');
-        const purchaseForm =
-            document.getElementById('purchaseForm');
-        const reportsSection =
-            document.getElementById('reportsSection');
-        const priceManager =
-            document.getElementById('priceManager');
-        purchaseForm.classList.add('hidden');
-        reportsSection.classList.add('hidden');
-        priceManager.classList.add('hidden');
-        panel.classList.toggle('hidden');
-        showMainView(
-            panel.classList.contains('hidden')
-        );
+      const panel = document.getElementById('usersPanel');
+      const purchaseForm = document.getElementById('purchaseForm');
+      const reportsSection = document.getElementById('reportsSection');
+      const priceManager = document.getElementById('priceManager');
+      purchaseForm.classList.add('hidden');
+      reportsSection.classList.add('hidden');
+      priceManager.classList.add('hidden');
+      panel.classList.toggle('hidden');
+      showMainView(panel.classList.contains('hidden'));
     }
 
     async function createUser() {
-        const username =
-            document.getElementById('newUsername')
-                .value
-                .trim();
-        const password =
-            document.getElementById('newPassword')
-                .value
-                .trim();
-        const role =
-            document.getElementById('newRole')
-                .value;
-        if (!username || !password) {
-            alert(
-                'Ingrese usuario y contraseña.'
-            );
-            return;
-        }
-        try {
-            const email =
-                username + '@sistemacafe.local';
-            await firebase.auth()
-                .createUserWithEmailAndPassword(
-                    email,
-                    password
-                );
-            await db.collection('Usuarios')
-                .add({
-                    Usuario: username,
-                    Rol: role,
-                    Activo: true,
-                    FechaCreacion:
-                        getServerDate(),
-                    CreadoPor:
-                        currentUser
-                });
-            alert(
-                '✅ Usuario creado correctamente.\n\n' +
-                'Firebase ha iniciado sesión con el nuevo usuario.\n' +
-                'Vuelva a ingresar como master para continuar.'
-            );
-        } catch (error) {
-            console.error(error);
-            alert(
-                'Error al crear usuario:\n' +
-                error.message
-            );
-        }
+      const username = document.getElementById('newUsername').value.trim();
+      const password = document.getElementById('newPassword').value.trim();
+      const role = document.getElementById('newRole').value;
+      if (!username || !password) {
+        alert('Ingrese usuario y contraseña.');
+        return;
+      }
+      try {
+        const email = username + '@sistemacafe.local';
+        await firebase.auth().createUserWithEmailAndPassword(email, password);
+        await db.collection('Usuarios').add({
+          Usuario: username,
+          Rol: role,
+          Activo: true,
+          FechaCreacion: getServerDate(),
+          CreadoPor: currentUser
+        });
+        alert('✅ Usuario creado correctamente.\n\nFirebase ha iniciado sesión con el nuevo usuario.\nVuelva a ingresar como master para continuar.');
+      } catch (error) {
+        console.error(error);
+        alert('Error al crear usuario:\n' + error.message);
+      }
     }
-
-	function openEditPurchase(id) {
-        const compra =
-            allPurchases.find(
-                p => p.id === id
-            );
-        if (!compra) return;
-        selectedPurchaseEdit = compra;
-        document.getElementById(
-            'editClientName'
-        ).value = compra.clientName;
-        document.getElementById(
-            'editPurchaseDate'
-        ).value = compra.date;
-        document.getElementById(
-            'editCoffeeType'
-        ).value = compra.coffeeType;
-        document.getElementById(
-            'editQuantity'
-        ).value = compra.quantity;
-        document.getElementById(
-            'editUnit'
-        ).value = compra.unit;
-        document.getElementById(
-            'editReason'
-        ).value = '';
-        document.getElementById(
-            'editPurchaseModal'
-        ).style.display = 'block';
+      
+    function openEditPurchase(id) {
+      const compra = allPurchases.find(p => p.id === id);
+      if (!compra) return;
+      selectedPurchaseEdit = compra;
+      document.getElementById('editClientName').value = compra.clientName;
+      document.getElementById('editPurchaseDate').value = compra.date;
+      document.getElementById('editCoffeeType').value = compra.coffeeType;
+      document.getElementById('editQuantity').value = compra.quantity;
+      document.getElementById('editUnit').value = compra.unit;
+      document.getElementById('editReason').value = '';
+      document.getElementById('editPurchaseModal').style.display = 'block';
     }
 
     function closeEditPurchaseModal() {
-        document.getElementById(
-            'editPurchaseModal'
-        ).style.display = 'none';
-        selectedPurchaseEdit = null;
+      document.getElementById('editPurchaseModal').style.display = 'none';
+      selectedPurchaseEdit = null;
     }
 
     async function saveEditedPurchase() {
-        if (!selectedPurchaseEdit) return;
-        const clientName =
-            document.getElementById(
-                'editClientName'
-            ).value.trim();
-        const purchaseDate =
-            document.getElementById(
-                'editPurchaseDate'
-            ).value;
-        const coffeeType =
-            document.getElementById(
-                'editCoffeeType'
-            ).value;
-        const quantity =
-            parseFloat(
-                document.getElementById(
-                    'editQuantity'
-                ).value
-            );
-        const unit =
-            document.getElementById(
-                'editUnit'
-            ).value;
-        const reason =
-            document.getElementById(
-                'editReason'
-            ).value.trim();
-        if (
-            !clientName ||
-            !purchaseDate ||
-            isNaN(quantity) ||
-            quantity <= 0
-        ) {
-            alert(
-                'Complete todos los campos correctamente.'
-            );
-            return;
-        }
-        if (!reason) {
-            alert(
-                'Debe indicar el motivo de la modificación.'
-            );
-            return;
-        }
-        try {
-            const detalleAnterior =
-                `Cliente: ${selectedPurchaseEdit.clientName}
-                  Fecha: ${selectedPurchaseEdit.date}
-                  Tipo: ${selectedPurchaseEdit.coffeeType}
-                  Cantidad: ${selectedPurchaseEdit.quantity}
-                  Unidad: ${selectedPurchaseEdit.unit}`;
-            const detalleNuevo =
-                `Cliente: ${clientName}
-                  Fecha: ${purchaseDate}
-                  Tipo: ${coffeeType}
-                  Cantidad: ${quantity}
-                  Unidad: ${unit}`;
-
-            await db
-                .collection('Compras')
-                .doc(selectedPurchaseEdit.id)
-                .update({
-                    clientName: clientName,
-                    date: purchaseDate,
-                    coffeeType: coffeeType,
-                    quantity: quantity,
-                    unit: unit
-                });
-
-            registrarAuditoria(
-                'Edición de compra',
-                selectedPurchaseEdit.receiptNumber,
-                `Motivo: ${reason} | ANTES: ${detalleAnterior} | DESPUÉS: ${detalleNuevo}`
-            );
-            alert(
-                '✅ Compra actualizada correctamente.'
-            );
-            closeEditPurchaseModal();
-            loadData();
-        } catch (error) {
-            console.error(error);
-            alert(
-                'Error al actualizar la compra.'
-            );
-        }
+      if (!selectedPurchaseEdit) return;
+      const clientName = document.getElementById('editClientName').value.trim();
+      const purchaseDate = document.getElementById('editPurchaseDate').value;
+      const coffeeType = document.getElementById('editCoffeeType').value;
+      const quantity = parseFloat(document.getElementById('editQuantity').value);
+      const unit = document.getElementById('editUnit').value;
+      const reason = document.getElementById('editReason').value.trim();
+      if (!clientName || !purchaseDate || isNaN(quantity) || quantity <= 0) {
+        alert('Complete todos los campos correctamente.');
+        return;
       }
+      if (!reason) {
+        alert('Debe indicar el motivo de la modificación.');
+        return;
+      }
+      try {
+        const detalleAnterior = `Cliente: ${selectedPurchaseEdit.clientName} Fecha: ${selectedPurchaseEdit.date} Tipo: ${selectedPurchaseEdit.coffeeType} Cantidad: ${selectedPurchaseEdit.quantity} Unidad: ${selectedPurchaseEdit.unit}`;
+        const detalleNuevo = `Cliente: ${clientName} Fecha: ${purchaseDate} Tipo: ${coffeeType} Cantidad: ${quantity} Unidad: ${unit}`;
+
+        await db.collection('Compras').doc(selectedPurchaseEdit.id).update({
+          clientName: clientName,
+          date: purchaseDate,
+          coffeeType: coffeeType,
+          quantity: quantity,
+          unit: unit
+        });
+
+        registrarAuditoria(
+          'Edición de compra',
+          selectedPurchaseEdit.receiptNumber,
+          `Motivo: ${reason} | ANTES: ${detalleAnterior} | DESPUÉS: ${detalleNuevo}`
+        );
+        alert('✅ Compra actualizada correctamente.');
+        closeEditPurchaseModal();
+        loadData();
+      } catch (error) {
+        console.error(error);
+        alert('Error al actualizar la compra.');
+      }
+    }
+
+    function initTheme() {
+      const savedTheme = localStorage.getItem('agroTheme') || 'dark';
+      applyTheme(savedTheme);
+    }
+
+    function toggleTheme() {
+      const isLight = document.body.classList.contains('light-mode');
+      const newTheme = isLight ? 'dark' : 'light';
+      localStorage.setItem('agroTheme', newTheme);
+      applyTheme(newTheme);
+
+      // Si el dashboard está visible, redibuja la gráfica para actualizar el color de texto/bordes
+      const dashboardTab = document.getElementById('reportDashboard');
+      if (dashboardTab && !dashboardTab.classList.contains('hidden')) {
+        loadDashboard();
+      }
+    }
+
+    function applyTheme(theme) {
+      if (theme === 'light') {
+        document.body.classList.add('light-mode');
+        document.body.classList.remove('dark-mode');
+      } else {
+        document.body.classList.add('dark-mode');
+        document.body.classList.remove('light-mode');
+      }
+    }
+
