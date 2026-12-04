@@ -496,7 +496,7 @@
       </div>
       <div class="modal-footer">
         <button class="btn btn-ghost" onclick="closePaymentModal()">Cancelar</button>
-        <button class="btn btn-primary" onclick="confirmPayment()">Confirmar Pago</button>
+        <button id="btnConfirmPayment" class="btn btn-primary" onclick="confirmPayment()">Confirmar Pago</button>
       </div>
     </div>
   </div>
@@ -516,7 +516,7 @@
       </div>
       <div class="modal-footer">
         <button class="btn btn-ghost" onclick="closeBatchPaymentModal()">Cancelar</button>
-        <button class="btn btn-primary" onclick="confirmBatchPayment()">Confirmar Liquidación</button>
+        <button id="btnConfirmBatchPayment" class="btn btn-primary" onclick="confirmBatchPayment()">Confirmar Liquidación</button>
       </div>
     </div>
   </div>
@@ -536,6 +536,39 @@
       </div>
     </div>
   </div>
+
+  <!-- MODAL ANULAR PAGO / ELIMINAR DUPLICADO -->
+    <div id="voidPaymentModal" class="modal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2>⚠️ Anular Pago / Corregir Duplicado</h2>
+        </div>
+        
+        <div id="voidPaymentDetails" class="summary-box" style="margin-bottom: 16px; line-height: 1.6;"></div>
+
+        <div class="form-group">
+          <label>Acción a Realizar en Base de Datos:</label>
+          <select id="voidActionType">
+            <option value="revert">🔄 Anular solo el Pago (Regresa el recibo a estado PENDIENTE)</option>
+            <option value="delete">🗑️ Eliminar Registro Completo (Si el recibo fue triplicado por error)</option>
+          </select>
+        </div>
+
+        <div class="form-group" style="margin-top: 15px;">
+          <label>📝 Motivo / Comentario Obligatorio (Se guardará en Bitácora):</label>
+          <textarea id="voidPaymentReason" rows="3" placeholder="Ej: Pago duplicado por fallo de red, se anula cobro repetido para cuadrar caja..."></textarea>
+        </div>
+
+        <div class="alert alert-info" style="margin-top: 15px;">
+          <strong>Nota de Caja:</strong> Si el pago fue en <strong>Efectivo</strong> y corresponde al día de hoy, al anularlo o eliminarlo se recalculará automáticamente el saldo esperado de Caja Chica.
+        </div>
+
+        <div class="modal-footer">
+          <button class="btn btn-ghost" onclick="closeVoidPaymentModal()">Cancelar</button>
+          <button id="btnExecuteVoid" class="btn btn-warning" onclick="executeVoidPayment()">⚠️ Confirmar Corrección</button>
+        </div>
+      </div>
+    </div>
 
   <!-- TICKET TÉRMICO (MANTIENE ESTILOS CLAROS PARA IMPRESIÓN) -->
   <div id="thermalTicketModal" class="modal">
