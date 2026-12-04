@@ -228,6 +228,9 @@ let allPurchases = [];
         if (!p.paid) {
           actionButtons += `<button class="btn btn-primary" style="padding:5px 10px; font-size:11px; margin-right:5px;" onclick="openPaymentModal('${p.id}')">💵 Pagar</button>`;
         }
+        if (currentRole === 'SuperAdmin' && p.paid) {
+          actionButtons += `<button class="btn btn-warning" style="padding:5px 10px; font-size:11px; margin-right:5px;" onclick="openVoidPaymentModal('${p.id}')">↩️ Anular Pago</button>`;
+        }
         actionButtons += `<button class="btn btn-secondary" style="padding:5px 10px; font-size:11px;" onclick="printReceipt('${p.receiptNumber}')">🖨️ Recibo</button>`;
 
         html += `
@@ -249,7 +252,7 @@ let allPurchases = [];
       });
       tbody.innerHTML = html;
     }
-
+    
     function updateStats() {
       const totalPurchases = allPurchases.length;
       const pendingPurchases = allPurchases.filter(p => !p.paid);
@@ -1124,32 +1127,72 @@ let allPurchases = [];
       document.getElementById('paymentTotal').classList.remove('hidden');
     }
 
-    async function confirmPayment() {
-      const cajaAbierta = await validarCajaAbierta();
-      if (!cajaAbierta) {
-        alert('❌ La caja está cerrada.');
-        return;
-      }
-      if (!selectedPurchase) return;
-      const price = parseFloat(document.getElementById('paymentPrice').value);
-      const paymentMethod = document.getElementById('paymentMethod').value;
-      const comment = document.getElementById('paymentComment').value;
-      if (isNaN(price) || price < 0) {
-        alert('Ingrese un precio válido.');
-        return;
-      }
-      const benefitPrice = currentPrices[selectedPurchase.coffeeType] ? currentPrices[selectedPurchase.coffeeType].benefitPrice : price;
-      const total = price * selectedPurchase.quantity;
-      const profit = (benefitPrice - price) * selectedPurchase.quantity;
+    let isProcessingPayment = false;
 
-      db.collection('Compras').doc(selectedPurchase.id).update({
-        pricePerQuintal: price, benefitPrice, total, profit, paid: true, paymentDate: getServerDate(), comment, paymentMethod
-      }).then(() => {
-        registrarAuditoria('Pago realizado', selectedPurchase.receiptNumber, `Total Q${total.toFixed(2)} - ${paymentMethod}`);
+    async function confirmPayment() {
+      if (isProcessingPayment) return; // Bloqueo lógico inmediato
+
+      const btn = document.getElementById('btnConfirmPayment');
+      const originalText = btn ? btn.innerHTML : 'Confirmar Pago';
+
+      try {
+        const cajaAbierta = await validarCajaAbierta();
+        if (!cajaAbierta) {
+          alert('❌ La caja está cerrada.');
+          return;
+        }
+        if (!selectedPurchase) return;
+
+        const price = parseFloat(document.getElementById('paymentPrice').value);
+        const paymentMethod = document.getElementById('paymentMethod').value;
+        const comment = document.getElementById('paymentComment').value;
+
+        if (isNaN(price) || price < 0) {
+          alert('Ingrese un precio válido.');
+          return;
+        }
+
+        // Activar bloqueo visual y estado cargando
+        isProcessingPayment = true;
+        if (btn) {
+          btn.disabled = true;
+          btn.innerHTML = '⏳ Cargando...';
+        }
+
+        const benefitPrice = currentPrices[selectedPurchase.coffeeType] ? currentPrices[selectedPurchase.coffeeType].benefitPrice : price;
+        const total = price * selectedPurchase.quantity;
+        const profit = (benefitPrice - price) * selectedPurchase.quantity;
+
+        await db.collection('Compras').doc(selectedPurchase.id).update({
+          pricePerQuintal: price,
+          benefitPrice,
+          total,
+          profit,
+          paid: true,
+          paymentDate: getServerDate(),
+          comment,
+          paymentMethod
+        });
+
+        registrarAuditoria(
+          'Pago realizado',
+          selectedPurchase.receiptNumber,
+          `Total Q${total.toFixed(2)} - ${paymentMethod}`
+        );
+
         alert('✅ Pago registrado.');
         closePaymentModal();
         loadData();
-      });
+      } catch (error) {
+        console.error('Error al procesar pago:', error);
+        alert('❌ Ocurrió un error al registrar el pago.');
+      } finally {
+        isProcessingPayment = false;
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = originalText;
+        }
+      }
     }
 
     function printReceipt(receiptNumber) {
@@ -1216,31 +1259,72 @@ let allPurchases = [];
     }
 
     async function confirmBatchPayment() {
-      const cajaAbierta = await validarCajaAbierta();
-      if (!cajaAbierta) {
-        alert('❌ La caja está cerrada.');
-        return;
-      }
-      const items = document.querySelectorAll('.batch-payment-item');
-      if (items.length === 0) return;
-      let batch = db.batch();
-      items.forEach(item => {
-        const input = item.querySelector('.batch-price-input');
-        const id = input.getAttribute('data-id');
-        const price = parseFloat(input.value) || 0;
-        const p = allPurchases.find(x => x.id === id);
-        if (p) {
-          const benefitPrice = currentPrices[p.coffeeType] ? currentPrices[p.coffeeType].benefitPrice : price;
-          batch.update(db.collection('Compras').doc(id), {
-            pricePerQuintal: price, benefitPrice, total: price * p.quantity, profit: (benefitPrice - price) * p.quantity, paid: true, paymentDate: getServerDate(), paymentMethod: 'Efectivo'
-          });
+      if (isProcessingPayment) return;
+
+      const btn = document.getElementById('btnConfirmBatchPayment');
+      const originalText = btn ? btn.innerHTML : 'Confirmar Liquidación';
+
+      try {
+        const cajaAbierta = await validarCajaAbierta();
+        if (!cajaAbierta) {
+          alert('❌ La caja está cerrada.');
+          return;
         }
-      });
-      batch.commit().then(() => {
+        const items = document.querySelectorAll('.batch-payment-item');
+        if (items.length === 0) return;
+
+        // Activar bloqueo visual y estado cargando
+        isProcessingPayment = true;
+        if (btn) {
+          btn.disabled = true;
+          btn.innerHTML = '⏳ Cargando...';
+        }
+
+        let batch = db.batch();
+        let recibosPagados = [];
+
+        items.forEach(item => {
+          const input = item.querySelector('.batch-price-input');
+          const id = input.getAttribute('data-id');
+          const price = parseFloat(input.value) || 0;
+          const p = allPurchases.find(x => x.id === id);
+          if (p) {
+            const benefitPrice = currentPrices[p.coffeeType] ? currentPrices[p.coffeeType].benefitPrice : price;
+            const total = price * p.quantity;
+            batch.update(db.collection('Compras').doc(id), {
+              pricePerQuintal: price,
+              benefitPrice,
+              total,
+              profit: (benefitPrice - price) * p.quantity,
+              paid: true,
+              paymentDate: getServerDate(),
+              paymentMethod: 'Efectivo'
+            });
+            recibosPagados.push(`${p.receiptNumber} (Q${total.toFixed(2)})`);
+          }
+        });
+
+        await batch.commit();
+
+        registrarAuditoria(
+          'Pago por lotes realizado',
+          'Lote',
+          `Recibos liquidados: ${recibosPagados.join(', ')}`
+        );
+
         alert('✅ Pago por lotes exitoso.');
         closeBatchPaymentModal();
         loadData();
-      });
+      } catch (error) {
+        console.error('Error en pago por lotes:', error);
+        alert('❌ Error al procesar el pago por lotes.');
+      } finally {
+        isProcessingPayment = false;
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = originalText;
+        }
+      }
     }
 
     function loadCurrentWeekInline() {
@@ -1838,5 +1922,98 @@ let allPurchases = [];
       } else {
         document.body.classList.add('dark-mode');
         document.body.classList.remove('light-mode');
+      }
+    }
+
+    let selectedVoidPurchase = null;
+
+    function openVoidPaymentModal(id) {
+      const compra = allPurchases.find(p => p.id === id);
+      if (!compra) return;
+      selectedVoidPurchase = compra;
+
+      document.getElementById('voidPaymentDetails').innerHTML = `
+        <p><strong>Recibo:</strong> <span class="mono" style="color:var(--accent-agro);">${compra.receiptNumber}</span></p>
+        <p><strong>Productor:</strong> ${compra.clientName}</p>
+        <p><strong>Detalle:</strong> ${compra.coffeeType} — ${compra.quantityDisplay}</p>
+        <p><strong>Monto Pagado:</strong> <span class="mono" style="color:var(--accent-amber); font-weight:bold;">${compra.totalDisplay}</span> (${compra.paymentMethod || 'Efectivo'})</p>
+        <p><strong>Fecha de Pago:</strong> <span class="mono">${compra.paymentDateDisplay || '-'}</span></p>
+      `;
+
+      document.getElementById('voidActionType').value = 'revert';
+      document.getElementById('voidPaymentReason').value = '';
+      document.getElementById('voidPaymentModal').style.display = 'block';
+    }
+
+    function closeVoidPaymentModal() {
+      document.getElementById('voidPaymentModal').style.display = 'none';
+      selectedVoidPurchase = null;
+    }
+
+    async function executeVoidPayment() {
+      if (!selectedVoidPurchase) return;
+
+      const actionType = document.getElementById('voidActionType').value;
+      const reason = document.getElementById('voidPaymentReason').value.trim();
+
+      if (!reason) {
+        alert('❌ Debe escribir un comentario o motivo para que quede registrado en la bitácora.');
+        return;
+      }
+
+      const btn = document.getElementById('btnExecuteVoid');
+      const originalText = btn ? btn.innerHTML : 'Confirmar Corrección';
+
+      try {
+        if (btn) {
+          btn.disabled = true;
+          btn.innerHTML = '⏳ Cargando...';
+        }
+
+        const docRef = db.collection('Compras').doc(selectedVoidPurchase.id);
+        const resumenOriginal = `Cliente: ${selectedVoidPurchase.clientName} | Café: ${selectedVoidPurchase.coffeeType} (${selectedVoidPurchase.quantityDisplay}) | Monto: Q${(selectedVoidPurchase.total || 0).toFixed(2)} | Método: ${selectedVoidPurchase.paymentMethod || 'Efectivo'} | Fecha Pago: ${selectedVoidPurchase.paymentDate}`;
+
+        if (actionType === 'revert') {
+          // 1. Regresar la compra a PENDIENTE y limpiar los valores de cobro
+          await docRef.update({
+            paid: false,
+            pricePerQuintal: 0,
+            benefitPrice: 0,
+            total: 0,
+            profit: 0,
+            paymentDate: '',
+            comment: `[PAGO ANULADO: ${reason}]`
+          });
+
+          registrarAuditoria(
+            'Anulación de pago (Revertido a Pendiente)',
+            selectedVoidPurchase.receiptNumber,
+            `Motivo: ${reason} | DATOS ANULADOS: ${resumenOriginal}`
+          );
+
+          alert('✅ Pago anulado correctamente. El recibo volvió a estado Pendiente y se registró en bitácora.');
+        } else if (actionType === 'delete') {
+          // 2. Eliminar por completo el documento de Firebase
+          await docRef.delete();
+
+          registrarAuditoria(
+            'Eliminación de registro/pago duplicado',
+            selectedVoidPurchase.receiptNumber,
+            `Motivo: ${reason} | REGISTRO ELIMINADO DE FIREBASE: ${resumenOriginal}`
+          );
+
+          alert('✅ Registro eliminado de Firebase y documentado en la bitácora.');
+        }
+
+        closeVoidPaymentModal();
+        loadData();
+      } catch (error) {
+        console.error('Error al anular/eliminar pago:', error);
+        alert('❌ Error al procesar la corrección en Firebase.');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = originalText;
+        }
       }
     }
