@@ -207,32 +207,54 @@
         <div id="reportPaymentsResults"></div>
       </div>
 
-      <div id="reportExpenses" class="report-tab hidden">
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; max-width: 500px; margin-bottom: 20px;">
-          <div class="form-group">
-            <label>Año:</label>
-            <select id="reportExpenseYear" onchange="loadExpenseReportInline()"></select>
-          </div>
-          <div class="form-group">
-            <label>Mes:</label>
-            <select id="reportExpenseMonth" onchange="loadExpenseReportInline()">
-              <option value="1">Enero</option>
-              <option value="2">Febrero</option>
-              <option value="3">Marzo</option>
-              <option value="4">Abril</option>
-              <option value="5">Mayo</option>
-              <option value="6">Junio</option>
-              <option value="7">Julio</option>
-              <option value="8">Agosto</option>
-              <option value="9">Septiembre</option>
-              <option value="10">Octubre</option>
-              <option value="11">Noviembre</option>
-              <option value="12">Diciembre</option>
-            </select>
-          </div>
+      <div class="form-grid" style="align-items: end; margin-bottom: 16px;">
+        <div class="form-group">
+          <label>Tipo de Reporte:</label>
+          <select id="expenseReportMode" onchange="toggleExpenseReportMode()">
+            <option value="monthly">📅 Por Mes</option>
+            <option value="daily">📆 Diario (Por Fecha)</option>
+          </select>
         </div>
-        <div id="reportExpenseResults"></div>
+      
+        <!-- Controles Mensuales -->
+        <div class="form-group" id="expenseMonthlyControlsYear">
+          <label>Año:</label>
+          <select id="reportExpenseYear" onchange="loadExpenseReportInline()"></select>
+        </div>
+        <div class="form-group" id="expenseMonthlyControlsMonth">
+          <label>Mes:</label>
+          <select id="reportExpenseMonth" onchange="loadExpenseReportInline()">
+            <option value="1">Enero</option>
+            <option value="2">Febrero</option>
+            <option value="3">Marzo</option>
+            <option value="4">Abril</option>
+            <option value="5">Mayo</option>
+            <option value="6">Junio</option>
+            <option value="7">Julio</option>
+            <option value="8">Agosto</option>
+            <option value="9">Septiembre</option>
+            <option value="10">Octubre</option>
+            <option value="11">Noviembre</option>
+            <option value="12">Diciembre</option>
+          </select>
+        </div>
+      
+        <!-- Control Diario -->
+        <div class="form-group hidden" id="expenseDailyControlsDate">
+          <label>Fecha:</label>
+          <input type="date" id="reportExpenseDailyDate" onchange="loadExpenseReportInline()">
+        </div>
+      
+        <div class="form-group">
+          <label>🔃 Ordenar por Fecha:</label>
+          <select id="expenseSortOrder" onchange="loadExpenseReportInline()">
+            <option value="desc">Más reciente primero</option>
+            <option value="asc">Más antiguo primero</option>
+          </select>
+        </div>
       </div>
+      
+      <div id="reportExpenseResults"></div>
 
       <div id="reportMovements" class="report-tab hidden">
         <div class="form-group" style="max-width: 300px; margin-bottom: 15px;">
@@ -638,6 +660,13 @@
       <div class="form-group" style="margin-top: 15px;">
         <label>Monto (Q):</label>
         <input type="number" id="expenseAmount" step="0.01" placeholder="0.00">
+      </div>
+      <div class="form-group">
+        <label>Método de Pago:</label>
+        <select id="expensePaymentMethod">
+          <option value="Efectivo">💵 Efectivo (Descuenta de Caja)</option>
+          <option value="Transferencia">🏦 Transferencia (No toca Caja)</option>
+        </select>
       </div>
       <div class="form-group" style="margin-top: 15px;">
         <label>Descripción / Comentario:</label>
