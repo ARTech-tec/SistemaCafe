@@ -604,7 +604,11 @@ let allPurchases = [];
           db.collection('Gastos').where('fecha', '==', today).get().then(expensesSnap => {
             let totalExpenses = 0;
             expensesSnap.forEach(doc => {
-              totalExpenses += parseFloat(doc.data().monto) || 0;
+              const g = doc.data();
+              // Compatibilidad: gastos antiguos sin metodoPago se cuentan como Efectivo
+              if (!g.metodoPago || g.metodoPago === 'Efectivo') {
+                totalExpenses += parseFloat(g.monto) || 0;
+              }
             });
 
             db.collection('MovimientosCaja').where('fecha', '==', today).get().then(movSnap => {
@@ -730,32 +734,40 @@ let allPurchases = [];
     }
 
     async function submitExpense() {
-      const cajaAbierta = await validarCajaAbierta();
-      if (!cajaAbierta) {
-        alert('❌ No se puede registrar un gasto. La caja chica no está abierta.');
-        return;
-      }
       const rubro = document.getElementById('expenseCategory').value;
       const amount = parseFloat(document.getElementById('expenseAmount').value);
       const description = document.getElementById('expenseDesc').value;
+      const paymentMethod = document.getElementById('expensePaymentMethod')?.value || 'Efectivo';
+
       if (isNaN(amount) || amount <= 0) {
         alert('Por favor ingrese un monto válido.');
         return;
       }
-      db.collection('Gastos').add({
-        fecha: getServerDate(),
-        rubro: rubro,
-        monto: amount,
-        descripcion: description,
-        usuario: currentUser || 'Admin'
-      }).then(() => {
-        registrarAuditoria('Gasto registrado', rubro, `Q${amount} - ${description}`);
-        alert('✅ Gasto registrado.');
+
+      runWithLock('submitExpense', 'btnSubmitExpense', async () => {
+        // Solo exige caja abierta si el gasto sale en Efectivo
+        if (paymentMethod === 'Efectivo') {
+          const cajaAbierta = await validarCajaAbierta();
+          if (!cajaAbierta) {
+            alert('❌ No se puede registrar un gasto en Efectivo. La caja chica no está abierta.');
+            return;
+          }
+        }
+
+        await db.collection('Gastos').add({
+          fecha: getServerDate(),
+          rubro: rubro,
+          monto: amount,
+          descripcion: description,
+          metodoPago: paymentMethod,
+          usuario: currentUser || 'Admin'
+        });
+
+        registrarAuditoria('Gasto registrado', rubro, `Q${amount.toFixed(2)} (${paymentMethod}) - ${description}`);
+        alert(`✅ Gasto registrado (${paymentMethod}).`);
         closeExpenseModalElement();
-        loadData();
       });
     }
-
     function loadDailyReportInline() {
       const date = document.getElementById('reportDailyDate').value;
       const results = document.getElementById('reportDailyResults');
@@ -938,47 +950,159 @@ let allPurchases = [];
       results.innerHTML = html;
     }
 
+    function toggleExpenseReportMode() {
+      const mode = document.getElementById('expenseReportMode')?.value || 'monthly';
+      const yearCtrl = document.getElementById('expenseMonthlyControlsYear');
+      const monthCtrl = document.getElementById('expenseMonthlyControlsMonth');
+      const dailyCtrl = document.getElementById('expenseDailyControlsDate');
+      const dailyInput = document.getElementById('reportExpenseDailyDate');
+
+      if (mode === 'daily') {
+        if (yearCtrl) yearCtrl.classList.add('hidden');
+        if (monthCtrl) monthCtrl.classList.add('hidden');
+        if (dailyCtrl) dailyCtrl.classList.remove('hidden');
+        if (dailyInput && !dailyInput.value) dailyInput.value = getServerDate();
+      } else {
+        if (yearCtrl) yearCtrl.classList.remove('hidden');
+        if (monthCtrl) monthCtrl.classList.remove('hidden');
+        if (dailyCtrl) dailyCtrl.classList.add('hidden');
+      }
+
+      loadExpenseReportInline();
+    }
+
     function loadExpenseReportInline() {
-      const year = document.getElementById('reportExpenseYear').value;
-      const month = document.getElementById('reportExpenseMonth').value;
+      const mode = document.getElementById('expenseReportMode')?.value || 'monthly';
+      const sortOrder = document.getElementById('expenseSortOrder')?.value || 'desc';
       const results = document.getElementById('reportExpenseResults');
-      if (!year || !month || !results) return;
+      if (!results) return;
+
+      let query;
+      let titleText = '';
+
+      if (mode === 'daily') {
+        const selectedDate = document.getElementById('reportExpenseDailyDate')?.value;
+        if (!selectedDate) {
+          results.innerHTML = '<p style="text-align:center; padding:20px; color:var(--text-secondary);">Seleccione una fecha.</p>';
+          return;
+        }
+        query = db.collection('Gastos').where('fecha', '==', selectedDate);
+        titleText = `Gastos del Día: ${formatDateForDisplay(selectedDate)}`;
+      } else {
+        const year = document.getElementById('reportExpenseYear')?.value;
+        const month = document.getElementById('reportExpenseMonth')?.value;
+        if (!year || !month) return;
+        const paddedMonth = String(month).padStart(2, '0');
+        const startDate = `${year}-${paddedMonth}-01`;
+        const endDate = `${year}-${paddedMonth}-31`;
+        const monthNames = [null, 'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+        query = db.collection('Gastos')
+          .where('fecha', '>=', startDate)
+          .where('fecha', '<=', endDate);
+        titleText = `Gastos: ${monthNames[parseInt(month)]} ${year}`;
+      }
+
       results.innerHTML = '<div class="loading">Cargando gastos...</div>';
 
-      db.collection('Gastos').get().then(snapshot => {
+      query.get().then(snapshot => {
         let totalExpenses = 0;
-        let expensesList = [];
-        const monthNames = [null, 'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+        let totalCash = 0;
+        let totalTransfer = 0;
+        currentExpensesList = [];
 
         snapshot.forEach(doc => {
           let e = doc.data();
-          if (!e.fecha) return;
-          const parts = e.fecha.split('-');
-          if (parseInt(parts[0]) === parseInt(year) && parseInt(parts[1]) === parseInt(month)) {
-            totalExpenses += parseFloat(e.monto) || 0;
-            expensesList.push({
-              date: formatDateForDisplay(e.fecha),
-              rubro: e.rubro || 'Varios',
-              amount: parseFloat(e.monto) || 0,
-              description: e.descripcion || '-'
-            });
+          const monto = parseFloat(e.monto) || 0;
+          const metodo = e.metodoPago || 'Efectivo';
+
+          totalExpenses += monto;
+          if (metodo === 'Transferencia') {
+            totalTransfer += monto;
+          } else {
+            totalCash += monto;
           }
+
+          currentExpensesList.push({
+            id: doc.id,
+            rawDate: e.fecha || '',
+            date: formatDateForDisplay(e.fecha),
+            rubro: e.rubro || 'Varios',
+            amount: monto,
+            metodoPago: metodo,
+            description: e.descripcion || '-',
+            usuario: e.usuario || 'Sistema'
+          });
         });
 
-        if (expensesList.length === 0) {
-          results.innerHTML = `<p style="text-align:center; padding:20px; color:var(--text-secondary);">No hay gastos en ${monthNames[parseInt(month)]} ${year}.</p>`;
+        currentExpensesList.sort((a, b) => {
+          return sortOrder === 'asc'
+            ? a.rawDate.localeCompare(b.rawDate)
+            : b.rawDate.localeCompare(a.rawDate);
+        });
+
+        if (currentExpensesList.length === 0) {
+          results.innerHTML = `<p style="text-align:center; padding:20px; color:var(--text-secondary);">No hay gastos registrados para este período.</p>`;
           return;
         }
 
-        let html = `<h4 style="margin-bottom:12px;">Gastos: ${monthNames[parseInt(month)]} ${year} (<span class="mono" style="color:var(--accent-danger);">Total: Q${totalExpenses.toFixed(2)}</span>)</h4><div class="table-container"><table><thead><tr><th>Fecha</th><th>Rubro</th><th>Monto</th><th>Descripción</th></tr></thead><tbody>`;
-        expensesList.forEach(e => {
-          html += `<tr><td class="mono">${e.date}</td><td>${e.rubro}</td><td class="mono profit-negative" style="font-weight:bold;">Q${e.amount.toFixed(2)}</td><td>${e.description}</td></tr>`;
+        const isSuperAdmin = currentRole === 'SuperAdmin';
+
+        let html = `
+          <h4 style="margin-bottom:12px;">
+            ${titleText}
+            (<span class="mono" style="color:var(--accent-danger);">Total: Q${totalExpenses.toFixed(2)}</span>)
+          </h4>
+          <div class="stats" style="margin-bottom:15px;">
+            <div class="stat-card">
+              <div class="stat-label">Efectivo (Caja)</div>
+              <div class="stat-value amber">Q${totalCash.toFixed(2)}</div>
+            </div>
+            <div class="stat-card cyan">
+              <div class="stat-label">Transferencia</div>
+              <div class="stat-value cyan">Q${totalTransfer.toFixed(2)}</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Total Gastos</div>
+              <div class="stat-value" style="color:var(--accent-danger);">Q${totalExpenses.toFixed(2)}</div>
+            </div>
+          </div>
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>Fecha</th>
+                  <th>Rubro</th>
+                  <th>Método</th>
+                  <th>Monto</th>
+                  <th>Descripción</th>
+                  ${isSuperAdmin ? '<th>Acciones</th>' : ''}
+                </tr>
+              </thead>
+              <tbody>
+        `;
+
+        currentExpensesList.forEach(e => {
+          const badgeClass = e.metodoPago === 'Transferencia' ? 'badge-info' : 'badge-warning';
+          html += `
+            <tr>
+              <td class="mono">${e.date}</td>
+              <td>${e.rubro}</td>
+              <td><span class="badge ${badgeClass}">${e.metodoPago}</span></td>
+              <td class="mono profit-negative" style="font-weight:bold;">Q${e.amount.toFixed(2)}</td>
+              <td>${e.description}</td>
+              ${isSuperAdmin ? `
+                <td style="white-space:nowrap;">
+                  <button class="btn btn-warning" style="padding:5px 10px; font-size:11px;" onclick="openDeleteExpenseModal('${e.id}')">🗑️ Eliminar</button>
+                </td>
+              ` : ''}
+            </tr>
+          `;
         });
+
         html += `</tbody></table></div>`;
         results.innerHTML = html;
       });
     }
-
     function loadMovementsReportInline() {
       const date = document.getElementById('reportMovementsDate').value;
       const results = document.getElementById('reportMovementsResults');
