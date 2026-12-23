@@ -122,14 +122,22 @@ let allPurchases = [];
     }
 
     function applyRoleRestrictions() {
-      if (currentRole === 'SuperAdmin') {
-        const btnUsuarios = document.getElementById('btnUsuarios');
-        if (btnUsuarios) btnUsuarios.style.display = 'inline-block';
-        return;
+      const isSuperAdmin = currentRole === 'SuperAdmin';
+
+      // Mostrar u ocultar todo lo marcado como solo SuperAdmin
+      document.querySelectorAll('.superadmin-only').forEach(el => {
+        if (isSuperAdmin) {
+          el.classList.remove('hidden');
+        } else {
+          el.classList.add('hidden');
+        }
+      });
+
+      const btnUsuarios = document.getElementById('btnUsuarios');
+      if (btnUsuarios) {
+        btnUsuarios.style.display = isSuperAdmin ? 'inline-block' : 'none';
       }
-      if (currentRole === 'Administrador') {
-        return;
-      }
+
       if (currentRole === 'Comprador') {
         const btnPrecios = document.querySelector('button[onclick*="togglePriceManager"]');
         if (btnPrecios) btnPrecios.style.display = 'none';
@@ -772,133 +780,132 @@ let allPurchases = [];
       const date = document.getElementById('reportDailyDate').value;
       const results = document.getElementById('reportDailyResults');
       if (!date || !results) return;
-      results.innerHTML = '<div class="loading">Cargando...</div>';
-      db.collection('Compras')
-        .where('date', '==', date)
-        .get()
-        .then(snapshot => {
-          let purchases = [];
-          let totalAmount = 0;
-          let totalQty = 0;
-          let totalProfit = 0;
-          let coffeeSummary = {};
-          snapshot.forEach(doc => {
-            let p = doc.data();
-            totalQty += parseFloat(p.quantity) || 0;
-            const tipo = p.coffeeType || 'Sin Tipo';
-            if (!coffeeSummary[tipo]) {
-              coffeeSummary[tipo] = { quintales: 0, pagado: 0, pendiente: 0 };
-            }
-            coffeeSummary[tipo].quintales += parseFloat(p.quantity) || 0;
-            if (p.paid) {
-              coffeeSummary[tipo].pagado += parseFloat(p.total) || 0;
-              totalAmount += parseFloat(p.total) || 0;
-              totalProfit += parseFloat(p.profit) || 0;
-            } else {
-              coffeeSummary[tipo].pendiente += parseFloat(p.total) || 0;
-            }
-            purchases.push({
-              ...p,
-              quantityDisplay: (p.quantity || 0) + ' ' + (p.unit || 'quintales'),
-              totalDisplay: 'Q' + (p.total || 0).toFixed(2)
-            });
-          });
-          if (purchases.length === 0) {
-            results.innerHTML = '<p style="text-align:center; padding:20px; color:var(--text-secondary);">No hay compras en esta fecha.</p>';
-            return;
+
+      let purchases = [];
+      let totalAmount = 0;
+      let totalQty = 0;
+      let totalProfit = 0;
+      let coffeeSummary = {};
+
+      // Lee directo desde allPurchases en memoria (0 lecturas a Firestore)
+      allPurchases.forEach(p => {
+        if (p.date === date) {
+          totalQty += parseFloat(p.quantity) || 0;
+          const tipo = p.coffeeType || 'Sin Tipo';
+          if (!coffeeSummary[tipo]) {
+            coffeeSummary[tipo] = { quintales: 0, pagado: 0, pendiente: 0 };
           }
-          let coffeeTotalsHtml = `
-            <div class="summary-box" style="margin:15px 0;">
-              <h4 style="margin-bottom:12px;">☕ Resumen por Variedad de Café</h4>
-              <div class="table-container">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Tipo</th>
-                      <th>Quintales</th>
-                      <th>Pagado</th>
-                      <th>Pendiente</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-          `;
-          let totalCoffeeQty = 0;
-          let totalCoffeePaid = 0;
-          let totalCoffeePending = 0;
-          Object.keys(coffeeSummary).forEach(tipo => {
-            totalCoffeeQty += coffeeSummary[tipo].quintales;
-            totalCoffeePaid += coffeeSummary[tipo].pagado;
-            totalCoffeePending += coffeeSummary[tipo].pendiente;
-            coffeeTotalsHtml += `
-              <tr>
-                <td>${tipo}</td>
-                <td class="mono">${coffeeSummary[tipo].quintales.toFixed(2)} qq</td>
-                <td class="mono profit-positive" style="font-weight:bold;">Q${coffeeSummary[tipo].pagado.toFixed(2)}</td>
-                <td class="mono" style="color:var(--accent-amber); font-weight:bold;">Q${coffeeSummary[tipo].pendiente.toFixed(2)}</td>
-              </tr>
-            `;
-          });
-          coffeeTotalsHtml += `
-              <tr style="font-weight:bold; background:var(--bg-elevated);">
-                <td>TOTAL</td>
-                <td class="mono">${totalCoffeeQty.toFixed(2)} qq</td>
-                <td class="mono profit-positive">Q${totalCoffeePaid.toFixed(2)}</td>
-                <td class="mono" style="color:var(--accent-amber);">Q${totalCoffeePending.toFixed(2)}</td>
-              </tr>
-                  </tbody>
-                </table>
-              </div>
+          coffeeSummary[tipo].quintales += parseFloat(p.quantity) || 0;
+          if (p.paid) {
+            coffeeSummary[tipo].pagado += parseFloat(p.total) || 0;
+            totalAmount += parseFloat(p.total) || 0;
+            totalProfit += parseFloat(p.profit) || 0;
+          } else {
+            coffeeSummary[tipo].pendiente += parseFloat(p.total) || 0;
+          }
+          purchases.push(p);
+        }
+      });
+
+      if (purchases.length === 0) {
+        results.innerHTML = '<p style="text-align:center; padding:20px; color:var(--text-secondary);">No hay compras en esta fecha.</p>';
+        return;
+      }
+
+      let coffeeTotalsHtml = `
+        <div class="summary-box" style="margin:15px 0;">
+          <h4 style="margin-bottom:12px;">☕ Resumen por Variedad de Café</h4>
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>Tipo</th>
+                  <th>Quintales</th>
+                  <th>Pagado</th>
+                  <th>Pendiente</th>
+                </tr>
+              </thead>
+              <tbody>
+      `;
+      let totalCoffeeQty = 0;
+      let totalCoffeePaid = 0;
+      let totalCoffeePending = 0;
+      Object.keys(coffeeSummary).forEach(tipo => {
+        totalCoffeeQty += coffeeSummary[tipo].quintales;
+        totalCoffeePaid += coffeeSummary[tipo].pagado;
+        totalCoffeePending += coffeeSummary[tipo].pendiente;
+        coffeeTotalsHtml += `
+          <tr>
+            <td>${tipo}</td>
+            <td class="mono">${coffeeSummary[tipo].quintales.toFixed(2)} qq</td>
+            <td class="mono profit-positive" style="font-weight:bold;">Q${coffeeSummary[tipo].pagado.toFixed(2)}</td>
+            <td class="mono" style="color:var(--accent-amber); font-weight:bold;">Q${coffeeSummary[tipo].pendiente.toFixed(2)}</td>
+          </tr>
+        `;
+      });
+      coffeeTotalsHtml += `
+          <tr style="font-weight:bold; background:var(--bg-elevated);">
+            <td>TOTAL</td>
+            <td class="mono">${totalCoffeeQty.toFixed(2)} qq</td>
+            <td class="mono profit-positive">Q${totalCoffeePaid.toFixed(2)}</td>
+            <td class="mono" style="color:var(--accent-amber);">Q${totalCoffeePending.toFixed(2)}</td>
+          </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+
+      let html = `
+        <div class="stats" style="margin:15px 0;">
+          <div class="stat-card amber">
+            <div class="stat-label">Quintales Día</div>
+            <div class="stat-value amber">${totalQty.toFixed(2)} qq</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Total Pagado</div>
+            <div class="stat-value agro">Q${totalAmount.toFixed(2)}</div>
+          </div>
+          ${currentRole === 'SuperAdmin' ? `
+            <div class="stat-card cyan">
+              <div class="stat-label">Ganancia</div>
+              <div class="stat-value cyan">Q${totalProfit.toFixed(2)}</div>
             </div>
-          `;
-          let html = `
-            <div class="stats" style="margin:15px 0;">
-              <div class="stat-card amber">
-                <div class="stat-label">Quintales Día</div>
-                <div class="stat-value amber">${totalQty.toFixed(2)} qq</div>
-              </div>
-              <div class="stat-card">
-                <div class="stat-label">Total Pagado</div>
-                <div class="stat-value agro">Q${totalAmount.toFixed(2)}</div>
-              </div>
-              <div class="stat-card cyan">
-                <div class="stat-label">Ganancia</div>
-                <div class="stat-value cyan">Q${totalProfit.toFixed(2)}</div>
-              </div>
-            </div>
-            ${coffeeTotalsHtml}
-            <div class="table-container">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Recibo</th>
-                    <th>Cliente</th>
-                    <th>Tipo</th>
-                    <th>Cantidad</th>
-                    <th>Total</th>
-                    <th>Estado</th>
-                  </tr>
-                </thead>
-                <tbody>
-          `;
-          purchases.forEach(p => {
-            html += `
+          ` : ''}
+        </div>
+        ${coffeeTotalsHtml}
+        <div class="table-container">
+          <table>
+            <thead>
               <tr>
-                <td class="mono">${p.receiptNumber}</td>
-                <td><b>${p.clientName}</b></td>
-                <td>${p.coffeeType}</td>
-                <td class="mono">${p.quantityDisplay}</td>
-                <td class="mono"><b>${p.totalDisplay}</b></td>
-                <td>
-                  <span class="badge ${p.paid ? 'badge-success' : 'badge-danger'}">
-                    ${p.paid ? 'Pagado' : 'Pendiente'}
-                  </span>
-                </td>
+                <th>Recibo</th>
+                <th>Cliente</th>
+                <th>Tipo</th>
+                <th>Cantidad</th>
+                <th>Total</th>
+                <th>Estado</th>
               </tr>
-            `;
-          });
-          html += `</tbody></table></div>`;
-          results.innerHTML = html;
-        });
+            </thead>
+            <tbody>
+      `;
+      purchases.forEach(p => {
+        html += `
+          <tr>
+            <td class="mono">${p.receiptNumber}</td>
+            <td><b>${p.clientName}</b></td>
+            <td>${p.coffeeType}</td>
+            <td class="mono">${p.quantityDisplay}</td>
+            <td class="mono"><b>${p.totalDisplay}</b></td>
+            <td>
+              <span class="badge ${p.paid ? 'badge-success' : 'badge-danger'}">
+                ${p.paid ? 'Pagado' : 'Pendiente'}
+              </span>
+            </td>
+          </tr>
+        `;
+      });
+      html += `</tbody></table></div>`;
+      results.innerHTML = html;
     }
 
     function loadPaymentsReportInline() {
@@ -1481,73 +1488,64 @@ let allPurchases = [];
       const selectedClient = document.getElementById('reportWeeklyClient')?.value || '';
       const sortOrder = document.getElementById('reportWeeklySort')?.value || 'asc';
 
-      results.innerHTML = '<div class="loading">Cargando...</div>';
+      let weeklyPurchases = [];
+      let totalQty = 0, totalPaid = 0, totalProfit = 0;
 
-      db.collection('Compras').get().then(snapshot => {
-        let weeklyPurchases = [];
-        let totalQty = 0, totalPaid = 0, totalProfit = 0;
+      allPurchases.forEach(p => {
+        if (p.date >= startStr && p.date <= endStr) {
+          if (selectedClient && (p.clientName || '').trim() !== selectedClient) return;
 
-        snapshot.forEach(doc => {
-          let p = doc.data();
-          if (p.date >= startStr && p.date <= endStr) {
-            if (selectedClient && (p.clientName || '').trim() !== selectedClient) return;
-
-            totalQty += parseFloat(p.quantity) || 0;
-            if (p.paid) {
-              totalPaid += parseFloat(p.total) || 0;
-              totalProfit += parseFloat(p.profit) || 0;
-            }
-            weeklyPurchases.push({
-              ...p,
-              quantityDisplay: `${p.quantity || 0} ${p.unit || 'quintales'}`,
-              totalDisplay: `Q${(p.total || 0).toFixed(2)}`,
-              dateDisplay: formatDateForDisplay(p.date)
-            });
+          totalQty += parseFloat(p.quantity) || 0;
+          if (p.paid) {
+            totalPaid += parseFloat(p.total) || 0;
+            totalProfit += parseFloat(p.profit) || 0;
           }
-        });
-
-        // Ordenar por fecha (YYYY-MM-DD)
-        weeklyPurchases.sort((a, b) => {
-          const dateA = a.date || '';
-          const dateB = b.date || '';
-          return sortOrder === 'asc'
-            ? dateA.localeCompare(dateB)
-            : dateB.localeCompare(dateA);
-        });
-
-        if (weeklyPurchases.length === 0) {
-          results.innerHTML = `<p style="text-align:center; padding:20px; color:var(--text-secondary);">No hay compras registradas${selectedClient ? ` para ${selectedClient}` : ''} en esta semana.</p>`;
-          return;
+          weeklyPurchases.push(p);
         }
-
-        let html = `
-          ${selectedClient ? `<h4 style="margin-bottom:12px; color:var(--accent-agro);">Productor: ${selectedClient}</h4>` : ''}
-          <div class="stats" style="margin-bottom:15px;">
-            <div class="stat-card amber"><div class="stat-label">Quintales Semana</div><div class="stat-value amber">${totalQty.toFixed(2)} qq</div></div>
-            <div class="stat-card"><div class="stat-label">Monto Pagado</div><div class="stat-value agro">Q${totalPaid.toFixed(2)}</div></div>
-            <div class="stat-card cyan"><div class="stat-label">Ganancia</div><div class="stat-value cyan">Q${totalProfit.toFixed(2)}</div></div>
-          </div>
-          <div class="table-container">
-            <table>
-              <thead>
-                <tr>
-                  <th>Fecha</th>
-                  <th>Recibo</th>
-                  <th>Cliente</th>
-                  <th>Tipo</th>
-                  <th>Cantidad</th>
-                  <th>Total</th>
-                  <th>Estado</th>
-                </tr>
-              </thead>
-              <tbody>
-        `;
-        weeklyPurchases.forEach(p => {
-          html += `<tr><td class="mono">${p.dateDisplay}</td><td class="mono">${p.receiptNumber}</td><td><b>${p.clientName}</b></td><td>${p.coffeeType}</td><td class="mono">${p.quantityDisplay}</td><td class="mono"><b>${p.totalDisplay}</b></td><td><span class="badge ${p.paid ? 'badge-success' : 'badge-danger'}">${p.paid ? 'Pagado' : 'Pendiente'}</span></td></tr>`;
-        });
-        html += `</tbody></table></div>`;
-        results.innerHTML = html;
       });
+
+      weeklyPurchases.sort((a, b) => {
+        const dateA = a.date || '';
+        const dateB = b.date || '';
+        return sortOrder === 'asc'
+          ? dateA.localeCompare(dateB)
+          : dateB.localeCompare(dateA);
+      });
+
+      if (weeklyPurchases.length === 0) {
+        results.innerHTML = `<p style="text-align:center; padding:20px; color:var(--text-secondary);">No hay compras registradas${selectedClient ? ` para ${selectedClient}` : ''} en esta semana.</p>`;
+        return;
+      }
+
+      let html = `
+        ${selectedClient ? `<h4 style="margin-bottom:12px; color:var(--accent-agro);">Productor: ${selectedClient}</h4>` : ''}
+        <div class="stats" style="margin-bottom:15px;">
+          <div class="stat-card amber"><div class="stat-label">Quintales Semana</div><div class="stat-value amber">${totalQty.toFixed(2)} qq</div></div>
+          <div class="stat-card"><div class="stat-label">Monto Pagado</div><div class="stat-value agro">Q${totalPaid.toFixed(2)}</div></div>
+          ${currentRole === 'SuperAdmin' ? `
+            <div class="stat-card cyan"><div class="stat-label">Ganancia</div><div class="stat-value cyan">Q${totalProfit.toFixed(2)}</div></div>
+          ` : ''}
+        </div>
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Recibo</th>
+                <th>Cliente</th>
+                <th>Tipo</th>
+                <th>Cantidad</th>
+                <th>Total</th>
+                <th>Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+      `;
+      weeklyPurchases.forEach(p => {
+        html += `<tr><td class="mono">${p.dateDisplay}</td><td class="mono">${p.receiptNumber}</td><td><b>${p.clientName}</b></td><td>${p.coffeeType}</td><td class="mono">${p.quantityDisplay}</td><td class="mono"><b>${p.totalDisplay}</b></td><td><span class="badge ${p.paid ? 'badge-success' : 'badge-danger'}">${p.paid ? 'Pagado' : 'Pendiente'}</span></td></tr>`;
+      });
+      html += `</tbody></table></div>`;
+      results.innerHTML = html;
     }
 
     function loadMonthlyReportInline() {
@@ -1556,84 +1554,196 @@ let allPurchases = [];
       const results = document.getElementById('reportMonthlyResults');
       if (!yearSelect || !monthSelect || !results) return;
 
-      const year = yearSelect.value;
-      const month = monthSelect.value;
+      const year = parseInt(yearSelect.value);
+      const month = parseInt(monthSelect.value);
       const selectedClient = document.getElementById('reportMonthlyClient')?.value || '';
       const sortOrder = document.getElementById('reportMonthlySort')?.value || 'asc';
+      const monthNames = [null, 'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
-      results.innerHTML = '<div class="loading">Cargando...</div>';
+      let monthlyPurchases = [];
+      let totalQty = 0, totalPaid = 0, totalProfit = 0;
 
-      db.collection('Compras').get().then(snapshot => {
-        let monthlyPurchases = [];
-        let totalQty = 0, totalPaid = 0, totalProfit = 0;
-        const monthNames = [null, 'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+      allPurchases.forEach(p => {
+        if (!p.date) return;
+        const parts = p.date.split('-');
+        if (parseInt(parts[0]) === year && parseInt(parts[1]) === month) {
+          if (selectedClient && (p.clientName || '').trim() !== selectedClient) return;
 
-        snapshot.forEach(doc => {
-          let p = doc.data();
-          if (!p.date) return;
-          const parts = p.date.split('-');
-          if (parseInt(parts[0]) === parseInt(year) && parseInt(parts[1]) === parseInt(month)) {
-            if (selectedClient && (p.clientName || '').trim() !== selectedClient) return;
-
-            totalQty += parseFloat(p.quantity) || 0;
-            if (p.paid) {
-              totalPaid += parseFloat(p.total) || 0;
-              totalProfit += parseFloat(p.profit) || 0;
-            }
-            monthlyPurchases.push({
-              ...p,
-              quantityDisplay: `${p.quantity || 0} ${p.unit || 'quintales'}`,
-              totalDisplay: `Q${(p.total || 0).toFixed(2)}`,
-              dateDisplay: formatDateForDisplay(p.date)
-            });
+          totalQty += parseFloat(p.quantity) || 0;
+          if (p.paid) {
+            totalPaid += parseFloat(p.total) || 0;
+            totalProfit += parseFloat(p.profit) || 0;
           }
-        });
-
-        // Ordenar por fecha (YYYY-MM-DD)
-        monthlyPurchases.sort((a, b) => {
-          const dateA = a.date || '';
-          const dateB = b.date || '';
-          return sortOrder === 'asc'
-            ? dateA.localeCompare(dateB)
-            : dateB.localeCompare(dateA);
-        });
-
-        if (monthlyPurchases.length === 0) {
-          results.innerHTML = `<p style="text-align:center; padding:20px; color:var(--text-secondary);">No hay compras${selectedClient ? ` de ${selectedClient}` : ''} en ${monthNames[parseInt(month)]} ${year}.</p>`;
-          return;
+          monthlyPurchases.push(p);
         }
-
-        let html = `
-          <h4 style="margin-bottom:15px;">
-            Reporte Mensual: ${monthNames[parseInt(month)]} ${year}
-            ${selectedClient ? ` — <span style="color:var(--accent-agro);">${selectedClient}</span>` : ''}
-          </h4>
-          <div class="stats" style="margin-bottom:15px;">
-            <div class="stat-card amber"><div class="stat-label">Quintales Mes</div><div class="stat-value amber">${totalQty.toFixed(2)} qq</div></div>
-            <div class="stat-card"><div class="stat-label">Monto Pagado</div><div class="stat-value agro">Q${totalPaid.toFixed(2)}</div></div>
-            <div class="stat-card cyan"><div class="stat-label">Ganancia</div><div class="stat-value cyan">Q${totalProfit.toFixed(2)}</div></div>
-          </div>
-          <div class="table-container">
-            <table>
-              <thead>
-                <tr>
-                  <th>Fecha</th>
-                  <th>Recibo</th>
-                  <th>Cliente</th>
-                  <th>Tipo</th>
-                  <th>Cantidad</th>
-                  <th>Total</th>
-                  <th>Estado</th>
-                </tr>
-              </thead>
-              <tbody>
-        `;
-        monthlyPurchases.forEach(p => {
-          html += `<tr><td class="mono">${p.dateDisplay}</td><td class="mono">${p.receiptNumber}</td><td><b>${p.clientName}</b></td><td>${p.coffeeType}</td><td class="mono">${p.quantityDisplay}</td><td class="mono"><b>${p.totalDisplay}</b></td><td><span class="badge ${p.paid ? 'badge-success' : 'badge-danger'}">${p.paid ? 'Pagado' : 'Pendiente'}</span></td></tr>`;
-        });
-        html += `</tbody></table></div>`;
-        results.innerHTML = html;
       });
+
+      monthlyPurchases.sort((a, b) => {
+        const dateA = a.date || '';
+        const dateB = b.date || '';
+        return sortOrder === 'asc'
+          ? dateA.localeCompare(dateB)
+          : dateB.localeCompare(dateA);
+      });
+
+      if (monthlyPurchases.length === 0) {
+        results.innerHTML = `<p style="text-align:center; padding:20px; color:var(--text-secondary);">No hay compras${selectedClient ? ` de ${selectedClient}` : ''} en ${monthNames[month]} ${year}.</p>`;
+        return;
+      }
+
+      let html = `
+        <h4 style="margin-bottom:15px;">
+          Reporte Mensual: ${monthNames[month]} ${year}
+          ${selectedClient ? ` — <span style="color:var(--accent-agro);">${selectedClient}</span>` : ''}
+        </h4>
+        <div class="stats" style="margin-bottom:15px;">
+          <div class="stat-card amber"><div class="stat-label">Quintales Mes</div><div class="stat-value amber">${totalQty.toFixed(2)} qq</div></div>
+          <div class="stat-card"><div class="stat-label">Monto Pagado</div><div class="stat-value agro">Q${totalPaid.toFixed(2)}</div></div>
+          ${currentRole === 'SuperAdmin' ? `
+            <div class="stat-card cyan"><div class="stat-label">Ganancia</div><div class="stat-value cyan">Q${totalProfit.toFixed(2)}</div></div>
+          ` : ''}
+        </div>
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Recibo</th>
+                <th>Cliente</th>
+                <th>Tipo</th>
+                <th>Cantidad</th>
+                <th>Total</th>
+                <th>Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+      `;
+      monthlyPurchases.forEach(p => {
+        html += `<tr><td class="mono">${p.dateDisplay}</td><td class="mono">${p.receiptNumber}</td><td><b>${p.clientName}</b></td><td>${p.coffeeType}</td><td class="mono">${p.quantityDisplay}</td><td class="mono"><b>${p.totalDisplay}</b></td><td><span class="badge ${p.paid ? 'badge-success' : 'badge-danger'}">${p.paid ? 'Pagado' : 'Pendiente'}</span></td></tr>`;
+      });
+      html += `</tbody></table></div>`;
+      results.innerHTML = html;
+    }
+
+    function loadDateRangeReport() {
+      const startDate = document.getElementById('rangeStartDate')?.value || '';
+      const endDate = document.getElementById('rangeEndDate')?.value || '';
+      const selectedClient = document.getElementById('rangeClientFilter')?.value || '';
+      const sortOrder = document.getElementById('rangeSortOrder')?.value || 'asc';
+      const results = document.getElementById('reportDateRangeResults');
+
+      if (!results) return;
+
+      if (!startDate || !endDate) {
+        results.innerHTML = '<p style="text-align:center; padding:20px; color:var(--text-secondary);">Seleccione una fecha inicial y una fecha final.</p>';
+        currentDateRangeData = [];
+        return;
+      }
+
+      if (startDate > endDate) {
+        results.innerHTML = '<div class="alert alert-info">⚠️ La fecha inicial no puede ser mayor que la fecha final.</div>';
+        currentDateRangeData = [];
+        return;
+      }
+
+      let totalQty = 0;
+      let totalPaid = 0;
+      let totalProfit = 0;
+      let pendingCount = 0;
+
+      currentDateRangeData = allPurchases.filter(p => {
+        if (!p.date) return false;
+        const inRange = p.date >= startDate && p.date <= endDate;
+        const matchesClient = !selectedClient || (p.clientName || '').trim() === selectedClient;
+        return inRange && matchesClient;
+      });
+
+      currentDateRangeData.sort((a, b) => {
+        const dateA = a.date || '';
+        const dateB = b.date || '';
+        return sortOrder === 'asc'
+          ? dateA.localeCompare(dateB)
+          : dateB.localeCompare(dateA);
+      });
+
+      currentDateRangeData.forEach(p => {
+        totalQty += parseFloat(p.quantity) || 0;
+        if (p.paid) {
+          totalPaid += parseFloat(p.total) || 0;
+          totalProfit += parseFloat(p.profit) || 0;
+        } else {
+          pendingCount++;
+        }
+      });
+
+      if (currentDateRangeData.length === 0) {
+        results.innerHTML = `<p style="text-align:center; padding:20px; color:var(--text-secondary);">No hay compras registradas entre ${formatDateForDisplay(startDate)} y ${formatDateForDisplay(endDate)}${selectedClient ? ` para ${selectedClient}` : ''}.</p>`;
+        return;
+      }
+
+      const isSuperAdmin = currentRole === 'SuperAdmin';
+
+      let html = `
+        <h4 style="margin-bottom:15px;">
+          Período: <span class="mono" style="color:var(--accent-agro);">${formatDateForDisplay(startDate)} al ${formatDateForDisplay(endDate)}</span>
+          ${selectedClient ? ` — Productor: <span style="color:var(--accent-amber);">${selectedClient}</span>` : ''}
+        </h4>
+        <div class="stats" style="margin-bottom:15px;">
+          <div class="stat-card">
+            <div class="stat-label">Total Compras</div>
+            <div class="stat-value">${currentDateRangeData.length} <span style="font-size:13px; color:var(--text-secondary);">(${pendingCount} pend.)</span></div>
+          </div>
+          <div class="stat-card amber">
+            <div class="stat-label">Total Quintales</div>
+            <div class="stat-value amber">${totalQty.toFixed(2)} qq</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Monto Pagado</div>
+            <div class="stat-value agro">Q${totalPaid.toFixed(2)}</div>
+          </div>
+          ${isSuperAdmin ? `
+            <div class="stat-card cyan">
+              <div class="stat-label">Ganancia</div>
+              <div class="stat-value cyan">Q${totalProfit.toFixed(2)}</div>
+            </div>
+          ` : ''}
+        </div>
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Recibo</th>
+                <th>Cliente</th>
+                <th>Tipo</th>
+                <th>Cantidad</th>
+                <th>Precio/qq</th>
+                <th>Total</th>
+                ${isSuperAdmin ? '<th>Ganancia</th>' : ''}
+                <th>Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+      `;
+
+      currentDateRangeData.forEach(p => {
+        html += `
+          <tr>
+            <td class="mono">${p.dateDisplay}</td>
+            <td class="mono" style="color:var(--accent-agro);">${p.receiptNumber}</td>
+            <td><b>${p.clientName}</b></td>
+            <td>${p.coffeeType}</td>
+            <td class="mono">${p.quantityDisplay}</td>
+            <td class="mono">${p.pricePerQuintalDisplay}</td>
+            <td class="mono"><b>${p.totalDisplay}</b></td>
+            ${isSuperAdmin ? `<td class="mono"><span class="${p.profit >= 0 ? 'profit-positive' : 'profit-negative'}">${p.profitDisplay}</span></td>` : ''}
+            <td><span class="badge ${p.paid ? 'badge-success' : 'badge-danger'}">${p.paid ? 'Pagado' : 'Pendiente'}</span></td>
+          </tr>
+        `;
+      });
+
+      html += `</tbody></table></div>`;
+      results.innerHTML = html;
     }
 
     function loadAuditReport() {
@@ -1851,10 +1961,12 @@ let allPurchases = [];
             <div class="stat-label">Total Pagado</div>
             <div class="stat-value agro">Q${totalPaid.toFixed(2)}</div>
           </div>
-          <div class="stat-card cyan">
-            <div class="stat-label">Ganancia</div>
-            <div class="stat-value cyan">Q${totalProfit.toFixed(2)}</div>
-          </div>
+          ${currentRole === 'SuperAdmin' ? `
+            <div class="stat-card cyan">
+              <div class="stat-label">Ganancia</div>
+              <div class="stat-value cyan">Q${totalProfit.toFixed(2)}</div>
+            </div>
+          ` : ''}
         </div>
         <div class="table-container">
           <table>
