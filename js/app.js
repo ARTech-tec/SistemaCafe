@@ -60,6 +60,16 @@ let allPurchases = [];
               currentRole = userData.Rol || 'Comprador';
               applyRoleRestrictions();
             }
+            if (!querySnapshot.empty) {
+              const userData = querySnapshot.docs[0].data();
+              currentUser = userData.Usuario;
+              currentRole = userData.Rol || 'Comprador';
+              applyRoleRestrictions();
+            } else {
+              alert('⛔ Este usuario ya no tiene acceso al sistema.');
+              logout();
+              return;
+            }
 
             document.getElementById('loginView').classList.add('hidden');
             document.getElementById('appView').classList.remove('hidden');
@@ -2045,6 +2055,9 @@ let allPurchases = [];
       reportsSection.classList.add('hidden');
       priceManager.classList.add('hidden');
       panel.classList.toggle('hidden');
+      if (!panel.classList.contains('hidden')) {
+        loadUsersList();
+      }
       showMainView(panel.classList.contains('hidden'));
     }
 
@@ -2252,4 +2265,92 @@ let allPurchases = [];
           btn.innerHTML = originalText;
         }
       }
+    }
+
+    function loadUsersList() {
+      if (currentRole !== 'SuperAdmin') return;
+
+      const container = document.getElementById('usersListContainer');
+      if (!container) return;
+
+      container.innerHTML = '<div class="loading">Cargando usuarios...</div>';
+
+      db.collection('Usuarios').get().then(snapshot => {
+        if (snapshot.empty) {
+          container.innerHTML = '<p style="text-align:center; color:var(--text-secondary);">No hay usuarios registrados.</p>';
+          return;
+        }
+
+        let html = `
+          <div class="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>Usuario</th>
+                  <th>Rol</th>
+                  <th>Fecha Creación</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+        `;
+
+        snapshot.forEach(doc => {
+          const u = doc.data();
+          const username = u.Usuario || '';
+          const role = u.Rol || 'Comprador';
+          const fecha = u.FechaCreacion ? formatDateForDisplay(u.FechaCreacion) : '-';
+          const isCurrentUser = username === currentUser;
+
+          html += `
+            <tr>
+              <td><b>${username}</b> ${isCurrentUser ? '<span class="badge badge-success" style="margin-left:6px;">Tú</span>' : ''}</td>
+              <td>${role}</td>
+              <td class="mono">${fecha}</td>
+              <td style="white-space:nowrap;">
+                ${isCurrentUser
+                  ? '<span style="color:var(--text-secondary); font-size:12px;">Sesión activa</span>'
+                  : `<button class="btn btn-warning" style="padding:5px 10px; font-size:11px;" onclick="deleteUser('${doc.id}', '${username.replace(/'/g, "\\'")}', '${role}', this)">🗑️ Eliminar</button>`
+                }
+              </td>
+            </tr>
+          `;
+        });
+
+        html += `</tbody></table></div>`;
+        container.innerHTML = html;
+      }).catch(error => {
+        console.error('Error al cargar usuarios:', error);
+        container.innerHTML = '<p style="color:var(--accent-danger);">❌ Error al cargar la lista de usuarios.</p>';
+      });
+    }
+
+    function deleteUser(docId, username, role, btnElement) {
+      if (currentRole !== 'SuperAdmin') {
+        alert('⛔ Acceso denegado: Solo un usuario SuperAdmin puede eliminar usuarios.');
+        return;
+      }
+
+      if (username === currentUser) {
+        alert('❌ No puedes eliminar tu propio usuario con la sesión activa.');
+        return;
+      }
+
+      const confirmar = confirm(
+        `¿Está seguro de eliminar al usuario "${username}" (Rol: ${role})?\n\nYa no podrá iniciar sesión en el sistema.`
+      );
+      if (!confirmar) return;
+
+      runWithLock(`deleteUser_${docId}`, btnElement, async () => {
+        await db.collection('Usuarios').doc(docId).delete();
+
+        registrarAuditoria(
+          'Eliminación de usuario',
+          username,
+          `Rol anterior: ${role} | Eliminado por: ${currentUser}`
+        );
+
+        alert(`✅ Usuario "${username}" eliminado correctamente.`);
+        loadUsersList();
+      });
     }
